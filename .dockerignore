@@ -1,0 +1,10 @@
+.git
+bin/
+.dev/
+reference/
+.env
+DESIGN.md
+DESIGN.original.md
+NOTES.md
+HANDOFF.md
+CLAUDE.md

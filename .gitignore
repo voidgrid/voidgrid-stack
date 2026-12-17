@@ -1,0 +1,10 @@
+# Local design notes, not published.
+/DESIGN.md
+/DESIGN.original.md
+/NOTES.md
+/HANDOFF.md
+/CLAUDE.md
+/reference/
+/bin/
+/.dev/
+.env

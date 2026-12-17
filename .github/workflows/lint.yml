@@ -1,0 +1,27 @@
+name: lint
+
+# Runs golangci-lint (scripts/lint.sh, pinned version, config in .golangci.yml), the same check as the
+# pre-commit hook.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  golangci-lint:
+    runs-on: ubuntu-24.04
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+    steps:
+      - uses: actions/checkout@v7
+      # The linter image comes from Docker Hub, where anonymous pulls are rate limited.
+      - uses: docker/login-action@v4
+        if: env.DOCKERHUB_USERNAME != ''
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: golangci-lint
+        run: scripts/lint.sh
