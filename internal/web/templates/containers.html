@@ -1,0 +1,25 @@
+{{define "content"}}
+{{with .Data}}
+<form class="row search" method="get" action="/containers">
+  <input name="q" value="{{.Query}}" placeholder="name, image, stack or state" aria-label="Search">
+  <button class="plain" type="submit">Search</button>
+</form>
+{{range .Stale}}<p class="bad">The list for {{.}} is old or missing.</p>{{end}}
+<div class="card">
+  {{if .Rows}}
+  <table>
+    <tr><th>Container</th><th>State</th><th>Stack</th><th>Host</th><th>Image</th></tr>
+    {{range .Rows}}
+    <tr>
+      <td>{{.Container.Name}}</td>
+      <td><span class="state-{{.Container.Condition}}">{{.Container.Condition}}</span></td>
+      <td><a href="/stack?host={{.HostID}}&project={{.Stack.Project}}&dir={{.Stack.Dir}}">{{.Stack.Project}}</a></td>
+      <td>{{.Host}}</td>
+      <td class="hint">{{.Container.Image}}</td>
+    </tr>
+    {{end}}
+  </table>
+  {{else}}<p class="empty">No containers{{if .Query}} match{{end}}.</p>{{end}}
+</div>
+{{end}}
+{{end}}

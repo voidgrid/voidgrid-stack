@@ -3,9 +3,8 @@
 A Docker Compose stack manager for one person's homelab, across several hosts. The compose files on disk say what
 exists and Docker says what state it is in.
 
-**Nothing is managed yet.** The server has sign-in, API tokens and an audit log, and hosts can be enrolled. It
-shows whether each is online, its Docker and Compose versions, and whether its agent can read and write the stack
-directories.
+**It only looks so far; nothing can be changed.** Hosts can be enrolled, and it lists every stack on each, running
+or down, with its services, containers, state and health.
 
 I wrote this using Claude. I am not a Go developer and I have not read all of it. It is a one person plus AI
 project built for my own homelab, so you probably shouldn't use it. If you do anyway, read the code before
@@ -48,6 +47,18 @@ agent's data directory before enrolling it again.
 The connection is mutual TLS 1.3. The agent accepts only the server's certificate, and the server accepts only the
 certificate it issued to that host. Certificates renew by themselves. Back up the server's data directory: it holds
 the private CA.
+
+## Stacks
+
+Each agent looks in its stack directories and their immediate subfolders for `compose.yaml`, `compose.yml`,
+`docker-compose.yaml` or `docker-compose.yml`. A running stack is read with the files, project name and env file its
+containers record. Containers from outside the stack directories are not shown.
+
+`docker compose config` does the parsing, without the agent's environment, so variables must come from the stack's
+own `.env`. Only service names, images and profiles leave the host, not environment values. The list refreshes about
+every 15 seconds.
+
+A container with `sablier.enable=true` that has exited shows as idle.
 
 ## Signing in
 

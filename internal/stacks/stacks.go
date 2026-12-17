@@ -1,0 +1,130 @@
+// Package stacks finds the compose projects on a host. The files in the stack
+// directories say what exists; Docker says what state it is in.
+package stacks
+
+import (
+	"slices"
+	"strings"
+)
+
+// Stack is one compose project.
+type Stack struct {
+	Project string    `json:"project"`
+	Dir     string    `json:"dir"`
+	Files   []string  `json:"files,omitempty"` // as its containers record them; empty when down
+	Error   string    `json:"error,omitempty"` // why the files could not be parsed
+	Service []Service `json:"services"`
+}
+
+// Service is a service in the files, or one only its containers know of.
+type Service struct {
+	Name       string      `json:"name"`
+	Image      string      `json:"image,omitempty"`
+	Profiles   []string    `json:"profiles,omitempty"`
+	Orphan     bool        `json:"orphan,omitempty"` // running, but no longer in the files
+	Containers []Container `json:"containers"`
+}
+
+// Container is one container of a service.
+type Container struct {
+	Name     string `json:"name"`
+	Image    string `json:"image"`
+	State    string `json:"state"`            // Docker's: running, exited, restarting, ...
+	Health   string `json:"health,omitempty"` // healthy, unhealthy or starting
+	ExitCode int    `json:"exit_code,omitempty"`
+	Status   string `json:"status"`         // Docker's text, with the age
+	Idle     bool   `json:"idle,omitempty"` // stopped by Sablier, to be started on demand
+}
+
+// Condition is what to show for the container.
+func (c Container) Condition() string {
+	switch {
+	case c.Idle:
+		return "idle"
+	case c.State == "running" && c.Health != "" && c.Health != "healthy":
+		return c.Health
+	default:
+		return c.State
+	}
+}
+
+// Stack states.
+const (
+	StateRunning = "running"
+	StatePartial = "partial" // something that should run does not
+	StateIdle    = "idle"    // nothing runs, all of it waiting on Sablier
+	StateStopped = "stopped" // has containers, none running
+	StateDown    = "down"    // no containers
+)
+
+// State sums up the containers of a stack.
+func (s Stack) State() string {
+	var total, running, idle, failed, missing int
+	for _, svc := range s.Service {
+		if len(svc.Containers) == 0 && len(svc.Profiles) == 0 {
+			missing++
+		}
+		for _, c := range svc.Containers {
+			total++
+			switch {
+			case c.State == "running" && c.Health != "unhealthy":
+				running++
+			case c.Idle:
+				idle++
+			case c.State == "exited" && c.ExitCode == 0:
+				// A job that finished, unless nothing else runs either.
+			default:
+				failed++
+			}
+		}
+	}
+	switch {
+	case total == 0:
+		return StateDown
+	case running > 0 && failed == 0 && missing == 0:
+		return StateRunning
+	case running > 0:
+		return StatePartial
+	case idle > 0 && failed == 0:
+		return StateIdle
+	default:
+		return StateStopped
+	}
+}
+
+// Running counts running containers and all of them.
+func (s Stack) Running() (running, total int) {
+	for _, svc := range s.Service {
+		for _, c := range svc.Containers {
+			total++
+			if c.State == "running" {
+				running++
+			}
+		}
+	}
+	return running, total
+}
+
+// Matches reports whether the search text is in the stack's name or directory,
+// or in a service, container or image name. Empty text matches everything.
+func (s Stack) Matches(q string) bool {
+	if has(q, s.Project, s.Dir) {
+		return true
+	}
+	return slices.ContainsFunc(s.Service, func(svc Service) bool {
+		return has(q, svc.Name, svc.Image) || slices.ContainsFunc(svc.Containers, func(c Container) bool {
+			return has(q, c.Name, c.Image)
+		})
+	})
+}
+
+// has reports whether q is in any of the fields, ignoring case.
+func has(q string, fields ...string) bool {
+	q = strings.ToLower(strings.TrimSpace(q))
+	return slices.ContainsFunc(fields, func(f string) bool { return strings.Contains(strings.ToLower(f), q) })
+}
+
+// MatchesContainer is the same for one container of this stack.
+func (s Stack) MatchesContainer(q string, svc Service, c Container) bool {
+	return has(q, s.Project, svc.Name, c.Name, c.Image, c.Condition(), c.Health)
+}

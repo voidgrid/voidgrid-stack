@@ -63,3 +63,8 @@ select { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-
 summary { cursor: pointer; }
 .warn { color: var(--warn); }
 .bad { color: var(--bad); }
+.search { margin-bottom: 12px; }
+.search input { flex: 0 1 34em; }
+.state-partial, .state-starting, .state-restarting, .state-paused { color: var(--warn); }
+.state-unhealthy, .state-exited, .state-dead { color: var(--bad); }
+.state-idle, .state-stopped, .state-down, .state-created { color: var(--muted); }

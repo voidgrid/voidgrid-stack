@@ -1,0 +1,27 @@
+{{define "content"}}
+{{with .Data}}
+<h2>{{.Stack.Project}} <span class="hint">on {{.Host.Host.Name}}</span> <span class="state-{{.Stack.State}}">{{.Stack.State}}</span></h2>
+<p class="hint">{{.Stack.Dir}}{{range .Stack.Files}}<br>{{.}}{{end}}</p>
+{{if not .Host.Online}}<p class="bad">The host is offline. This is from {{when .Host.AsOf}}.</p>{{end}}
+{{if .Stack.Error}}<div class="alert">{{.Stack.Error}}</div>{{end}}
+<div class="card">
+  <table>
+    <tr><th>Service</th><th>Image</th><th>Container</th><th>State</th><th>Status</th></tr>
+    {{range $s := .Stack.Service}}
+    {{range $c := $s.Containers}}
+    <tr>
+      <td>{{$s.Name}}{{if $s.Orphan}} <span class="warn">not in the files</span>{{end}}</td>
+      <td>{{$c.Image}}</td><td>{{$c.Name}}</td>
+      <td><span class="state-{{$c.Condition}}">{{$c.Condition}}</span></td><td class="hint">{{$c.Status}}</td>
+    </tr>
+    {{else}}
+    <tr>
+      <td>{{$s.Name}}{{range $s.Profiles}} <span class="hint">profile {{.}}</span>{{end}}</td>
+      <td>{{$s.Image}}</td><td class="hint">none</td><td><span class="state-down">down</span></td><td></td>
+    </tr>
+    {{end}}
+    {{end}}
+  </table>
+</div>
+{{end}}
+{{end}}

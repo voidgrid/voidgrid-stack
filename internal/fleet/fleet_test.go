@@ -38,8 +38,14 @@ func fakeDocker(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if _, err := w.Write([]byte(`{"Version":"29.0.0"}`)); err != nil {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := `{"Version":"29.0.0"}`
+		if r.URL.Path == "/containers/json" {
+			body = `[{"Names":["/web-app-1"],"Image":"nginx","State":"running","Status":"Up 1 hour","Labels":{
+				"com.docker.compose.project":"web","com.docker.compose.service":"app",
+				"com.docker.compose.project.working_dir":"/srv/stacks/web"}}]`
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
 			t.Error(err)
 		}
 	}))
@@ -232,5 +238,27 @@ func TestRenewal(t *testing.T) {
 	r.fleet.renewBefore = pki.AgentRenewBefore
 	if again := r.check(); !Online(again) || !bytes.Equal(again.Certificate, h.Certificate) {
 		t.Fatalf("after renewal: %q", again.LastError)
+	}
+}
+
+func TestStacksOfAHostAreKeptWhenItGoesAway(t *testing.T) {
+	r := newRig(t, "/srv/stacks")
+	ctx := context.Background()
+	r.fleet.ListAll(ctx)
+	list, err := r.fleet.Stacks(ctx)
+	if err != nil || len(list) != 1 || len(list[0].Stacks) != 1 {
+		t.Fatalf("stacks = %+v, %v", list, err)
+	}
+	s := list[0].Stacks[0]
+	if running, total := s.Running(); s.Project != "web" || running != 1 || total != 1 {
+		t.Errorf("stack = %+v", s)
+	}
+
+	if err := r.db.EditHost(ctx, r.host.ID, "alpha", "127.0.0.1:1"); err != nil {
+		t.Fatal(err)
+	}
+	r.fleet.ListAll(ctx)
+	if list, err = r.fleet.Stacks(ctx); err != nil || list[0].Error == "" || len(list[0].Stacks) != 1 {
+		t.Errorf("after losing the host = %+v, %v", list, err)
 	}
 }

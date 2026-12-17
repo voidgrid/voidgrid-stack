@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os/exec"
 	"strings"
 )
@@ -28,24 +29,42 @@ func New(path string) *Client {
 }
 
 // Version returns the Engine's version.
-func (c *Client) Version(ctx context.Context) (version string, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker/version", nil)
+func (c *Client) Version(ctx context.Context) (string, error) {
+	var out struct{ Version string }
+	err := c.get(ctx, "/version", &out)
+	return out.Version, err
+}
+
+func (c *Client) get(ctx context.Context, path string, out any) (err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker"+path, nil)
 	if err != nil {
-		return "", err
+		return err
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("reach Docker on %s: %w", c.socket, err)
+		return fmt.Errorf("reach Docker on %s: %w", c.socket, err)
 	}
 	defer func() { err = errors.Join(err, res.Body.Close()) }()
 	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("docker answered %s", res.Status)
+		return fmt.Errorf("docker answered %s", res.Status)
 	}
-	var out struct{ Version string }
-	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
-		return "", err
-	}
-	return out.Version, nil
+	return json.NewDecoder(res.Body).Decode(out)
+}
+
+// Container is what the Engine lists about a container.
+type Container struct {
+	Names  []string
+	Image  string
+	State  string
+	Status string
+	Labels map[string]string
+}
+
+// ComposeContainers lists the containers compose made, stopped ones included.
+func (c *Client) ComposeContainers(ctx context.Context) (out []Container, err error) {
+	query := url.Values{"all": {"1"}, "filters": {`{"label":["com.docker.compose.project"]}`}}
+	err = c.get(ctx, "/containers/json?"+query.Encode(), &out)
+	return out, err
 }
 
 // ComposeVersion returns the version of the Compose plugin.

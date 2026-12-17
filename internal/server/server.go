@@ -76,7 +76,7 @@ func Run(ctx context.Context, cfg config.Server) (err error) {
 		defer close(polled)
 		hosts.Run(ctx)
 	}()
-	err = serve(ctx, ln, handler(service, db, agents))
+	err = serve(ctx, ln, handler(service, db, agents, hosts))
 	cancel()
 	<-polled // before the database closes
 	return errors.Join(err, <-registered)
@@ -100,7 +100,7 @@ func announceSetup(ctx context.Context, service *auth.Service) error {
 const maxBody = 1 << 20
 
 // handler routes requests.
-func handler(service *auth.Service, db *store.Store, agents *registry.Registry) http.Handler {
+func handler(service *auth.Service, db *store.Store, agents *registry.Registry, hosts *fleet.Fleet) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
@@ -110,8 +110,8 @@ func handler(service *auth.Service, db *store.Store, agents *registry.Registry) 
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	web.Register(mux, service, db, agents)
-	api.Register(mux, service, db, agents)
+	web.Register(mux, service, db, agents, hosts)
+	api.Register(mux, service, db, agents, hosts)
 	// Refuses a browser's cross-site form posts; requests from scripts carry no
 	// origin and pass, then need a token.
 	csrf := http.NewCrossOriginProtection()

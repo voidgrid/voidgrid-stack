@@ -12,6 +12,10 @@ linters:
       - path: internal/auth/cookies\.go
         linters: [gosec]
         text: G124
+      # docker compose is run without a shell; its arguments are paths and names from the host's own containers.
+      - path: internal/docker/compose\.go
+        linters: [gosec]
+        text: G204
       # Registration checks the server's certificate against the join token's pin instead (see dial).
       - path: internal/agent/register\.go
         linters: [gosec]

@@ -2,8 +2,8 @@
 # End-to-end proof in real containers: builds the image, runs the example compose file, enrolls the
 # agent and checks what the server sees. Needs Docker with Compose, curl and python3.
 #
-# The agent gets this machine's Docker socket, and only asks it for its version. Everything else is
-# temporary and removed afterwards.
+# The agent gets this machine's Docker socket, and only reads from it. The script starts one small
+# stack of its own to be listed. Everything is temporary and removed afterwards.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE=voidgrid-stack:e2e
@@ -16,6 +16,7 @@ cleanup() {
   status=$?
   if [ "$status" -ne 0 ]; then compose logs --no-color 2>/dev/null | tail -30 || true; fi
   compose down --timeout 5 >/dev/null 2>&1 || true
+  docker compose -p "$PROJECT-web" --project-directory "$T/stacks/web" -f "$T/stacks/web/compose.yaml" down --timeout 1 >/dev/null 2>&1 || true
   docker rm -f "$PROJECT-wrong" >/dev/null 2>&1 || true
   rm -rf "$T"
 }
@@ -93,6 +94,39 @@ api GET /api/v1/hosts | field 'd["hosts"][0]["report"]["docker_version"] and d["
   die "Docker or Compose was not reached"
 [ "$(api GET /api/v1/hosts | field '[(s["readable"], s["writable"]) for s in d["hosts"][0]["report"]["stack_dirs"]]')" = "[(True, True)]" ] ||
   die "the stack directory is not readable and writable"
+
+step "stacks are listed: a running one, a down one and a broken one"
+mkdir "$T/stacks/web" "$T/stacks/off" "$T/stacks/broken"
+cat > "$T/stacks/web/compose.yaml" <<YAML
+services:
+  app:
+    image: $IMAGE
+    entrypoint: ["sleep", "600"]
+    healthcheck:
+      test: ["CMD", "true"]
+      interval: 1s
+YAML
+# The agent has VGST_SERVER set; a stack must not see it.
+cat > "$T/stacks/off/compose.yaml" <<'YAML'
+services:
+  app:
+    image: "example/${VGST_SERVER:-clean}"
+    environment:
+      SECRET: e2e-secret-value
+YAML
+echo "services: [nonsense" > "$T/stacks/broken/compose.yaml"
+docker compose -p "$PROJECT-web" --project-directory "$T/stacks/web" -f "$T/stacks/web/compose.yaml" up -d --wait >/dev/null 2>&1 ||
+  die "could not start the test stack"
+states() {
+  api GET /api/v1/stacks | field '" ".join(sorted(s["dir"].rsplit("/",1)[1]+":"+s["state"]+(":error" if s.get("error") else "") for s in d["hosts"][0]["stacks"]))'
+}
+listed() { [ "$(states)" = "broken:down:error off:down web:running" ]; }
+wait_for 60 "the three stacks (last: $(states))" listed
+all=$(api GET /api/v1/stacks)
+grep '"example/clean"' <<<"$all" >/dev/null || die "the agent's environment reached a stack"
+if grep e2e-secret-value <<<"$all" >/dev/null; then die "an environment value left the host"; fi
+curl -sS --fail -b "$T/jar" "$WEB/stacks" | grep "$PROJECT-web" >/dev/null || die "the Stacks page lacks the stack"
+curl -sS --fail -b "$T/jar" "$WEB/containers?q=healthy" | grep "$PROJECT-web-app-1" >/dev/null || die "the Containers page lacks the container"
 
 step "both restart and find each other again"
 before=$(api GET /api/v1/hosts | field 'd["hosts"][0]["last_seen"]')

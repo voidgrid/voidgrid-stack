@@ -18,6 +18,7 @@ import (
 	"github.com/voidgrid/voidgrid-stack/internal/docker"
 	"github.com/voidgrid/voidgrid-stack/internal/pki"
 	"github.com/voidgrid/voidgrid-stack/internal/proto/agentpb"
+	"github.com/voidgrid/voidgrid-stack/internal/stacks"
 	"github.com/voidgrid/voidgrid-stack/internal/version"
 )
 
@@ -29,14 +30,15 @@ type Host struct {
 
 type service struct {
 	agentpb.UnimplementedAgentServer
-	agent *Agent
-	host  Host
+	agent  *Agent
+	host   Host
+	finder *stacks.Finder
 }
 
 // Server returns the agent's gRPC server.
 func (a *Agent) Server(host Host) *grpc.Server {
 	s := grpc.NewServer(a.serverOptions()...)
-	agentpb.RegisterAgentServer(s, &service{agent: a, host: host})
+	agentpb.RegisterAgentServer(s, &service{agent: a, host: host, finder: newFinder(host)})
 	return s
 }
 

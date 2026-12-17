@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"io"
 	"net"
@@ -16,6 +17,7 @@ import (
 	"github.com/voidgrid/voidgrid-stack/internal/api"
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
 	"github.com/voidgrid/voidgrid-stack/internal/config"
+	"github.com/voidgrid/voidgrid-stack/internal/fleet"
 	"github.com/voidgrid/voidgrid-stack/internal/pki"
 	"github.com/voidgrid/voidgrid-stack/internal/registry"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
@@ -51,7 +53,8 @@ func newApp(t *testing.T) *app {
 		t.Fatal(err)
 	}
 	agents := registry.New(db, cert, ca)
-	srv := httptest.NewServer(handler(service, db, agents))
+	hosts := fleet.New(db, ca, tls.Certificate{})
+	srv := httptest.NewServer(handler(service, db, agents, hosts))
 	t.Cleanup(srv.Close)
 	return &app{t: t, db: db, service: service, agents: agents, url: srv.URL, client: newBrowser(t)}
 }
@@ -118,9 +121,9 @@ func (a *app) setup() []string {
 	return codes
 }
 
-var closedPages = []string{"/", "/tokens", "/audit", "/settings", "/nope", "/api", "/static"}
+var closedPages = []string{"/", "/stacks", "/stack", "/containers", "/tokens", "/audit", "/settings", "/nope", "/api", "/static"}
 
-var closedAPI = []string{"/api/v1/me", "/api/v1/tokens", "/api/v1/audit", "/api/v1/openapi.json", "/api/v1/schemas/meOutputBody.json", "/api/nope"}
+var closedAPI = []string{"/api/v1/stacks", "/api/v1/me", "/api/v1/tokens", "/api/v1/audit", "/api/v1/openapi.json", "/api/v1/schemas/meOutputBody.json", "/api/nope"}
 
 func TestEverythingIsClosedUntilSignedIn(t *testing.T) {
 	a := newApp(t)
@@ -151,7 +154,7 @@ func TestEverythingIsClosedUntilSignedIn(t *testing.T) {
 	check("after setup", "/auth/login")
 
 	// Every operation in the API's own description is closed too.
-	spec := api.Register(http.NewServeMux(), a.service, a.db, a.agents).OpenAPI()
+	spec := api.Register(http.NewServeMux(), a.service, a.db, a.agents, nil).OpenAPI()
 	for path := range spec.Paths {
 		if res := a.do(newBrowser(t), http.MethodGet, strings.ReplaceAll(path, "{id}", "1"), nil); res.status != http.StatusUnauthorized {
 			t.Errorf("GET %s = %d, want 401", path, res.status)

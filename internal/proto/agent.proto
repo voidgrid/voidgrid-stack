@@ -9,6 +9,8 @@ option go_package = "github.com/voidgrid/voidgrid-stack/internal/proto/agentpb";
 service Agent {
   // Ping reports what the agent is and what it can reach on its host.
   rpc Ping(PingRequest) returns (PingResponse);
+  // ListStacks reports the compose projects in the stack directories.
+  rpc ListStacks(ListStacksRequest) returns (ListStacksResponse);
   // RenewCertificate replaces the agent's certificate before it expires.
   rpc RenewCertificate(RenewCertificateRequest) returns (RenewCertificateResponse);
 }
@@ -32,6 +34,39 @@ message StackDir {
   bool readable = 2;
   bool writable = 3;
   string error = 4;
+}
+
+message ListStacksRequest {}
+
+message ListStacksResponse {
+  repeated Stack stacks = 1;
+}
+
+message Stack {
+  string project = 1;
+  string dir = 2;
+  repeated string files = 3;
+  string error = 4;
+  repeated Service services = 5;
+}
+
+// Only names and images leave the host: resolved configuration holds secrets.
+message Service {
+  string name = 1;
+  string image = 2;
+  repeated string profiles = 3;
+  bool orphan = 4;
+  repeated Container containers = 5;
+}
+
+message Container {
+  string name = 1;
+  string image = 2;
+  string state = 3;
+  string health = 4;
+  int32 exit_code = 5;
+  string status = 6;
+  bool idle = 7;
 }
 
 message RenewCertificateRequest {

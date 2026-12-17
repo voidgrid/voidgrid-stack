@@ -1,0 +1,32 @@
+{{define "content"}}
+{{with .Data}}
+<form class="row search" method="get" action="/stacks">
+  <input name="q" value="{{.Query}}" placeholder="stack, service, container or image" aria-label="Search">
+  <button class="plain" type="submit">Search</button>
+</form>
+{{range $h := .Hosts}}
+<h2>{{$h.Host.Name}} {{if not $h.Online}}<span class="bad">offline</span>{{end}}</h2>
+{{if $h.Error}}<p class="bad">{{$h.Error}}</p>{{end}}
+<div class="card">
+  {{if $h.Stacks}}
+  <table>
+    <tr><th>Stack</th><th>State</th><th>Running</th><th>Directory</th></tr>
+    {{range $h.Stacks}}
+    <tr>
+      <td><a href="/stack?host={{$h.Host.ID}}&project={{.Project}}&dir={{.Dir}}">{{.Project}}</a></td>
+      <td><span class="state-{{.State}}">{{.State}}</span>{{if .Error}} <span class="bad">cannot parse</span>{{end}}</td>
+      <td>{{template "count" .}}</td>
+      <td class="hint">{{.Dir}}</td>
+    </tr>
+    {{end}}
+  </table>
+  {{else if $h.AsOf.IsZero}}<p class="empty">Not listed yet.</p>
+  {{else}}<p class="empty">No stacks{{if $.Data.Query}} match{{end}}.</p>{{end}}
+</div>
+{{if not $h.AsOf.IsZero}}<p class="hint">as of {{when $h.AsOf}}</p>{{end}}
+{{else}}
+<div class="card"><p class="empty">No hosts yet. Add one on the Hosts page.</p></div>
+{{end}}
+{{end}}
+{{end}}
+{{define "count"}}{{$r := counts .}}{{index $r 0}} of {{index $r 1}}{{end}}

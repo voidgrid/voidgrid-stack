@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
+	"github.com/voidgrid/voidgrid-stack/internal/fleet"
 	"github.com/voidgrid/voidgrid-stack/internal/registry"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
 	"github.com/voidgrid/voidgrid-stack/internal/version"
@@ -84,7 +85,7 @@ type auditOutput struct {
 }
 
 // Register adds the API to mux.
-func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents *registry.Registry) huma.API {
+func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents *registry.Registry, fl *fleet.Fleet) huma.API {
 	config := huma.DefaultConfig("voidgrid-stack", version.Version)
 	config.OpenAPIPath = "/api/v1/openapi"
 	config.SchemasPath = "/api/v1/schemas"
@@ -154,6 +155,7 @@ func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents
 	})
 
 	registerHosts(api, service, db, agents)
+	registerStacks(api, fl)
 
 	huma.Get(api, "/api/v1/audit", func(ctx context.Context, in *auditInput) (*auditOutput, error) {
 		events, err := db.Events(ctx, in.Limit)

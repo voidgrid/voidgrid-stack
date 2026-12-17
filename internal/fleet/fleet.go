@@ -69,19 +69,30 @@ type Fleet struct {
 	client tls.Certificate
 	// renewBefore is how long before expiry an agent's certificate is replaced.
 	renewBefore time.Duration
+
+	mu     sync.Mutex
+	listed map[string]listed // by host ID; never stored, the hosts hold the truth
 }
 
 // New returns a Fleet that dials with client, a certificate issued by ca.
 func New(db *store.Store, ca *pki.CA, client tls.Certificate) *Fleet {
-	return &Fleet{db: db, ca: ca, client: client, renewBefore: pki.AgentRenewBefore}
+	return &Fleet{db: db, ca: ca, client: client, renewBefore: pki.AgentRenewBefore, listed: map[string]listed{}}
 }
 
-// Run checks every host now and then until ctx ends.
+// Run checks every host and lists its stacks now and then until ctx ends. The
+// two run apart, so a host slow to parse its files still shows as online.
 func (f *Fleet) Run(ctx context.Context) {
+	var wg sync.WaitGroup
+	wg.Go(func() { repeat(ctx, f.CheckAll) })
+	wg.Go(func() { repeat(ctx, f.ListAll) })
+	wg.Wait()
+}
+
+func repeat(ctx context.Context, do func(context.Context)) {
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
 	for {
-		f.CheckAll(ctx)
+		do(ctx)
 		select {
 		case <-ctx.Done():
 			return

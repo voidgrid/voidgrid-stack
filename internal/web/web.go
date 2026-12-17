@@ -16,7 +16,9 @@ import (
 	"time"
 
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
+	"github.com/voidgrid/voidgrid-stack/internal/fleet"
 	"github.com/voidgrid/voidgrid-stack/internal/registry"
+	"github.com/voidgrid/voidgrid-stack/internal/stacks"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
 	"github.com/voidgrid/voidgrid-stack/internal/version"
 )
@@ -33,11 +35,16 @@ var funcs = template.FuncMap{
 		return t.Local().Format("2006-01-02 15:04 MST")
 	},
 	"join": strings.Join,
+	// counts is a stack's running containers and all of them.
+	"counts": func(s stacks.Stack) []int {
+		running, total := s.Running()
+		return []int{running, total}
+	},
 }
 
 var pages = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
-	for _, name := range []string{"hosts", "setup", "signin", "settings", "tokens", "audit"} {
+	for _, name := range []string{"hosts", "stacks", "stack", "containers", "setup", "signin", "settings", "tokens", "audit"} {
 		out[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return out
@@ -58,17 +65,21 @@ type ui struct {
 	auth   *auth.Service
 	db     *store.Store
 	agents *registry.Registry
+	fleet  *fleet.Fleet
 }
 
 // Register adds the pages and their static files to mux.
-func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents *registry.Registry) {
+func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents *registry.Registry, fl *fleet.Fleet) {
 	static, err := fs.Sub(files, "static")
 	if err != nil {
 		panic(err) // the directory is embedded above
 	}
-	u := &ui{auth: service, db: db, agents: agents}
+	u := &ui{auth: service, db: db, agents: agents, fleet: fl}
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("GET /{$}", u.hosts)
+	mux.HandleFunc("GET /stacks", u.stacks)
+	mux.HandleFunc("GET /stack", u.stack)
+	mux.HandleFunc("GET /containers", u.containers)
 	mux.HandleFunc("POST /hosts/join-token", u.newJoinToken)
 	mux.HandleFunc("POST /registrations/{id}/approve", u.approve)
 	mux.HandleFunc("POST /registrations/{id}/reject", u.reject)
