@@ -1,0 +1,24 @@
+{{define "content"}}
+{{with .Data}}
+{{if .Codes}}{{template "codes" .Codes}}{{end}}
+<h2>Single sign-on (OIDC)</h2>
+<form class="card form" method="post" action="/settings/oidc">
+  <label class="check"><input type="checkbox" name="enabled"{{if .OIDC.Issuer}} checked{{end}}> Enabled</label>
+  <label>Issuer URL <input name="issuer" value="{{.OIDC.Issuer}}" placeholder="https://auth.example.com"></label>
+  <label>Client ID <input name="client_id" value="{{.OIDC.ClientID}}"></label>
+  <label>Client secret{{if .HasSecret}} (saved; leave empty to keep it){{end}}
+    <input name="client_secret" type="password" autocomplete="off"></label>
+  <label>Redirect URL, as registered with the provider
+    <input name="redirect_url" value="{{.OIDC.RedirectURL}}" placeholder="https://stack.example.com/auth/callback"></label>
+  <label>Allowed email addresses, comma-separated (at least one)
+    <input name="allowed_emails" value="{{.Emails}}" placeholder="you@example.com"></label>
+  <div><button type="submit">Save</button></div>
+</form>
+
+<h2>Recovery codes</h2>
+<form class="card form" method="post" action="/settings/recovery-codes">
+  <p class="hint">{{.Unused}} of {{.Total}} unused. New codes replace every old one.</p>
+  <div><button class="danger" type="submit">Create new recovery codes</button></div>
+</form>
+{{end}}
+{{end}}

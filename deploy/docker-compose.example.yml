@@ -1,6 +1,6 @@
-# Example deployment. Neither role manages anything yet: the server shows an empty home page and
-# the agent waits. So the agent is not given the Docker socket or any stack directory. There is no
-# sign-in yet: keep the port on localhost.
+# Example deployment. Neither role manages anything yet: the server has only sign-in and the
+# agent waits. So the agent is not given the Docker socket or any stack directory. The setup token is
+# in "docker compose logs server". Put a reverse proxy with HTTPS in front before opening the port up.
 #
 # Create the data directory first, owned by the container's user:
 #

@@ -10,11 +10,33 @@
 <body>
 <header>
   <h1>voidgrid-stack</h1>
+  {{if .User}}
+  <nav>
+    <a href="/"{{if eq .Nav "home"}} class="on"{{end}}>Home</a>
+    <a href="/tokens"{{if eq .Nav "tokens"}} class="on"{{end}}>API tokens</a>
+    <a href="/audit"{{if eq .Nav "audit"}} class="on"{{end}}>Audit</a>
+    <a href="/settings"{{if eq .Nav "settings"}} class="on"{{end}}>Settings</a>
+  </nav>
+  {{end}}
   <span class="ver">{{.Version}}</span>
+  {{if .User}}
+  <span class="who">{{.User}}</span>
+  <form method="post" action="/auth/logout"><button class="plain" type="submit">Sign out</button></form>
+  {{end}}
 </header>
 <main>
+{{if .Notice}}<div class="notice">{{.Notice}}</div>{{end}}
+{{if .Error}}<div class="alert">{{.Error}}</div>{{end}}
 {{template "content" .}}
 </main>
 </body>
 </html>
+{{end}}
+
+{{define "codes"}}
+<div class="secret">
+  <strong>Record these recovery codes now.</strong> Each signs you in once, without the OIDC provider. They are
+  not shown again, so keep them somewhere that does not depend on this server.
+  <ul>{{range .}}<li><code>{{.}}</code></li>{{end}}</ul>
+</div>
 {{end}}

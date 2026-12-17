@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/voidgrid/voidgrid-stack/internal/api"
+	"github.com/voidgrid/voidgrid-stack/internal/auth"
 	"github.com/voidgrid/voidgrid-stack/internal/config"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
 	"github.com/voidgrid/voidgrid-stack/internal/version"
@@ -30,22 +32,47 @@ func Run(ctx context.Context, cfg config.Server) (err error) {
 		return err
 	}
 	slog.Info("server listening", "version", version.Version, "addr", ln.Addr().String(), "data", cfg.DataDir)
-	return serve(ctx, ln, handler(db.Ping))
+	service := auth.New(db)
+	if err := announceSetup(ctx, service); err != nil {
+		return err
+	}
+	return serve(ctx, ln, handler(service, db))
 }
 
-// handler routes requests. healthy reports whether the server can do its work.
-func handler(healthy func(context.Context) error) http.Handler {
+// announceSetup logs the setup token while setup is still to be done.
+func announceSetup(ctx context.Context, service *auth.Service) error {
+	done, err := service.SetupDone(ctx)
+	if err != nil || done {
+		return err
+	}
+	token, err := service.SetupToken(ctx)
+	if err != nil {
+		return err
+	}
+	slog.Warn("setup is not done; open /setup and enter the token", "setup_token", token)
+	return nil
+}
+
+// maxBody is more than any form or API request here needs.
+const maxBody = 1 << 20
+
+// handler routes requests.
+func handler(service *auth.Service, db *store.Store) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		if err := healthy(r.Context()); err != nil {
+		if err := db.Ping(r.Context()); err != nil {
 			slog.Error("health check", "err", err)
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	web.Register(mux)
-	return secureHeaders(mux)
+	web.Register(mux, service, db)
+	api.Register(mux, service, db)
+	// Refuses a browser's cross-site form posts; requests from scripts carry no
+	// origin and pass, then need a token.
+	csrf := http.NewCrossOriginProtection()
+	return secureHeaders(csrf.Handler(http.MaxBytesHandler(requireAccess(service, mux), maxBody)))
 }
 
 // secureHeaders limits what a browser may do with any response. Everything the

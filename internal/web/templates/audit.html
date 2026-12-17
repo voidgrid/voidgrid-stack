@@ -1,0 +1,13 @@
+{{define "content"}}
+<h2>Audit</h2>
+<div class="card">
+  {{if .Data}}
+  <table>
+    <tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th><th>From</th></tr>
+    {{range .Data}}
+    <tr><td>{{when .At}}</td><td>{{.Actor}}</td><td>{{.Action}}</td><td>{{.Detail}}</td><td>{{.Source}}</td></tr>
+    {{end}}
+  </table>
+  {{else}}<p class="empty">Nothing yet.</p>{{end}}
+</div>
+{{end}}

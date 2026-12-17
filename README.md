@@ -3,8 +3,8 @@
 A Docker Compose stack manager for one person's homelab, across several hosts. The compose files on disk say what
 exists and Docker says what state it is in.
 
-**Nothing is managed yet.** The server has its database and an empty home page, and the agent waits. Sign-in is
-not built, so keep the server's port on localhost.
+**Nothing is managed yet.** The server has sign-in, API tokens and an audit log. The agent waits: enrolling it is
+not built.
 
 I wrote this using Claude. I am not a Go developer and I have not read all of it. It is a one person plus AI
 project built for my own homelab, so you probably shouldn't use it. If you do anyway, read the code before
@@ -27,6 +27,17 @@ a version tag is pushed.
 | --- | --- | --- |
 | `VGST_LISTEN_ADDR` | server | Where it listens. Default `127.0.0.1:8800`, `0.0.0.0:8800` in the image. |
 | `VGST_DATA` | server | Directory for the SQLite database. Default `/data`. |
+
+## Signing in
+
+The first start logs a setup token. Open `/setup`, enter it, and record the recovery codes it shows. Then, under
+Settings, you can add an OIDC provider. At least one allowed email address is required.
+
+If nobody can sign in, run `docker compose exec server voidgrid-stack recover` and follow what it prints. It
+removes the recovery codes and sessions, and keeps the OIDC settings and API tokens.
+
+API tokens work on `/api/` only, as `Authorization: Bearer vgst_...`. The description of the API is at
+`/api/v1/openapi.json`.
 
 ## Development
 

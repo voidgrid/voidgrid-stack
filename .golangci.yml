@@ -6,3 +6,9 @@ linters:
     - gosec
     - unconvert
     - unparam
+  exclusions:
+    rules:
+      # The one place a cookie may lack Secure: a request that did not arrive over HTTPS.
+      - path: internal/auth/cookies\.go
+        linters: [gosec]
+        text: G124

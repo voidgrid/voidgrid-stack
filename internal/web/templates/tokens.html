@@ -1,0 +1,31 @@
+{{define "content"}}
+{{with .Data}}
+{{if .Secret}}
+<div class="secret">
+  <strong>Copy this token now.</strong> It is not shown again.
+  <code>{{.Secret}}</code>
+</div>
+{{end}}
+<h2>API tokens</h2>
+<div class="card">
+  {{if .Tokens}}
+  <table>
+    <tr><th>Name</th><th>Scopes</th><th>Created</th><th>Last used</th><th></th></tr>
+    {{range .Tokens}}
+    <tr>
+      <td>{{.Name}}</td><td>{{join .Scopes ", "}}</td><td>{{when .CreatedAt}}</td><td>{{when .LastUsedAt}}</td>
+      <td><form method="post" action="/tokens/{{.ID}}/revoke"><button class="plain" type="submit">Revoke</button></form></td>
+    </tr>
+    {{end}}
+  </table>
+  {{else}}<p class="empty">No tokens.</p>{{end}}
+</div>
+
+<h2>New token</h2>
+<form class="card form" method="post" action="/tokens">
+  <label>Name <input name="name" maxlength="64" required></label>
+  {{range .Scopes}}<label class="check"><input type="checkbox" name="scope" value="{{.}}"{{if eq . "read"}} checked{{end}}> {{.}}</label>{{end}}
+  <div><button type="submit">Create token</button></div>
+</form>
+{{end}}
+{{end}}

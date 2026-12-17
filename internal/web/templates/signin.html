@@ -1,0 +1,11 @@
+{{define "content"}}
+{{if .Data}}
+  <h2>Sign in</h2>
+  <div class="card form"><p><a href="/auth/start">Sign in with single sign-on</a></p></div>
+{{end}}
+<h2>{{if .Data}}Or use a recovery code{{else}}Sign in with a recovery code{{end}}</h2>
+<form class="card form" method="post" action="/auth/recovery">
+  <label>Recovery code <input name="code" autocomplete="off" required></label>
+  <div><button type="submit">Sign in</button></div>
+</form>
+{{end}}

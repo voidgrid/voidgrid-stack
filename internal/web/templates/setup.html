@@ -1,0 +1,13 @@
+{{define "content"}}
+{{if .Data.Codes}}
+  {{template "codes" .Data.Codes}}
+  <p>You are signed in. <a href="/settings">Set up single sign-on</a> or <a href="/">continue</a>.</p>
+{{else}}
+  <h2>Finish setup</h2>
+  <form class="card form" method="post" action="/setup">
+    <p class="hint">The setup token is in the server's log, next to <code>setup_token</code>.</p>
+    <label>Setup token <input name="token" autocomplete="off" required autofocus></label>
+    <div><button type="submit">Create recovery codes</button></div>
+  </form>
+{{end}}
+{{end}}
