@@ -31,7 +31,11 @@ func start(t *testing.T) server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg := registry.New(db, cert)
+	ca, err := pki.LoadOrCreateCA(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := registry.New(db, cert, ca)
 	ctx, cancel := context.WithCancel(context.Background())
 	lis, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {

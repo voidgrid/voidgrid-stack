@@ -1,6 +1,8 @@
 // Package config reads each role's settings from the environment.
 package config
 
+import "strings"
+
 // Server is what the server role needs to start.
 type Server struct {
 	ListenAddr string // where the web UI and API listen
@@ -15,6 +17,9 @@ type Agent struct {
 	Server  string // host:port of the server's registration port
 	Token   string // the join token
 	Listen  string // where the server will reach this agent
+
+	DockerSocket string
+	StackDirs    []string // where the stacks live, at the same paths as on the host
 }
 
 // LoadServer reads the settings through getenv, filling in defaults.
@@ -31,11 +36,20 @@ func LoadServer(getenv func(string) string) Server {
 // LoadAgent reads the agent's settings through getenv.
 func LoadAgent(getenv func(string) string) Agent {
 	or := orDefault(getenv)
+	var dirs []string
+	for _, d := range strings.Split(getenv("VGST_STACK_DIRS"), ",") {
+		if d = strings.TrimSpace(d); d != "" {
+			dirs = append(dirs, d)
+		}
+	}
 	return Agent{
 		DataDir: or("VGST_DATA", "/data"),
 		Server:  getenv("VGST_SERVER"),
 		Token:   getenv("VGST_TOKEN"),
 		Listen:  or("VGST_AGENT_LISTEN", ":8802"),
+
+		DockerSocket: or("VGST_DOCKER_SOCKET", "/var/run/docker.sock"),
+		StackDirs:    dirs,
 	}
 }
 

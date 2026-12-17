@@ -3,8 +3,9 @@
 A Docker Compose stack manager for one person's homelab, across several hosts. The compose files on disk say what
 exists and Docker says what state it is in.
 
-**Nothing is managed yet.** The server has sign-in, API tokens and an audit log. An agent can register and waits
-for approval, which is not built.
+**Nothing is managed yet.** The server has sign-in, API tokens and an audit log, and hosts can be enrolled. It
+shows whether each is online, its Docker and Compose versions, and whether its agent can read and write the stack
+directories.
 
 I wrote this using Claude. I am not a Go developer and I have not read all of it. It is a one person plus AI
 project built for my own homelab, so you probably shouldn't use it. If you do anyway, read the code before
@@ -15,7 +16,7 @@ trusting it.
 One image, `ghcr.io/voidgrid/voidgrid-stack`, with two roles:
 
 - `server`: the web UI, the API and the database. One install.
-- `agent`: one on each Docker host. It will hold the Docker socket and the stack directories and run
+- `agent`: one on each Docker host. It holds the Docker socket and the stack directories, and will run
   `docker compose`. The server dials it over mutual TLS.
 
 ## Running it
@@ -30,7 +31,23 @@ a version tag is pushed.
 | `VGST_DATA` | both | Directory for the database (server) or the key (agent). Default `/data`. |
 | `VGST_SERVER` | agent | `host:port` of the server's registration port. |
 | `VGST_TOKEN` | agent | The join token from the server's Hosts page. |
-| `VGST_AGENT_LISTEN` | agent | Where the server will reach the agent. Default `:8802`. |
+| `VGST_AGENT_LISTEN` | agent | Where the server reaches the agent. Default `:8802`. |
+| `VGST_STACK_DIRS` | agent | Comma-separated stack directories, at the same paths as on the host. |
+| `VGST_DOCKER_SOCKET` | agent | Default `/var/run/docker.sock`. |
+
+## Adding a host
+
+1. Give the agent `VGST_SERVER` and the join token from the Hosts page, and start it.
+2. It appears under "Waiting for approval". Check that the fingerprint matches the one in the agent's log. The token
+   only lets an agent ask: the fingerprint is how you know which one you are approving.
+3. Set the address the server should dial, and approve.
+
+To rebuild a host, enroll the new agent and approve it as a rebuild of the old one. After removing a host, empty its
+agent's data directory before enrolling it again.
+
+The connection is mutual TLS 1.3. The agent accepts only the server's certificate, and the server accepts only the
+certificate it issued to that host. Certificates renew by themselves. Back up the server's data directory: it holds
+the private CA.
 
 ## Signing in
 
@@ -49,6 +66,7 @@ Everything runs in Docker, so no Go toolchain is needed on the host:
 
 - `scripts/build.sh`: build `bin/voidgrid-stack`
 - `scripts/test.sh`: `go test -race ./...`
+- `scripts/e2e.sh`: build the image and enroll a real agent in containers
 - `scripts/gen-proto.sh`: regenerate the gRPC code after editing `internal/proto/*.proto`
 - `scripts/vet.sh`, `scripts/fmt.sh`, `scripts/lint.sh`, `scripts/lint-md.sh`
 - `pre-commit install`: gitleaks on commit and push, the linters on commit

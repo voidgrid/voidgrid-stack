@@ -21,11 +21,81 @@ import (
 	"time"
 )
 
-// How long before a certificate expires it is replaced, at server start.
+// How long before a certificate expires it is replaced. The server checks its
+// own at every start, and an agent's every time it reaches it.
 const (
 	caRenewBefore       = 2 * 365 * 24 * time.Hour
+	clientRenewBefore   = 365 * 24 * time.Hour
 	registryRenewBefore = 30 * 24 * time.Hour
+	// AgentRenewBefore is the same for an agent's certificate.
+	AgentRenewBefore = 365 * 24 * time.Hour
 )
+
+// ServerName is the name in the server's client certificate. Agents accept no
+// other.
+const ServerName = "voidgrid-stack-server"
+
+// AgentName is the name in an agent's certificate that the server checks when
+// it dials. Agents are dialled at any address, so the name is made up.
+func AgentName(hostID string) string { return hostID + ".agent.voidgrid-stack.invalid" }
+
+// Pool returns a pool holding only this CA.
+func (ca *CA) Pool() *x509.CertPool {
+	pool := x509.NewCertPool()
+	pool.AddCert(ca.Cert)
+	return pool
+}
+
+// SignAgent issues the certificate for host hostID over pub, the public key in
+// the agent's own self-signed certificate. No signing request is needed: the
+// registration handshake already proved the agent holds that key.
+func (ca *CA) SignAgent(hostID string, pub any) ([]byte, error) {
+	key, ok := pub.(*ecdsa.PublicKey)
+	if !ok {
+		return nil, errors.New("the agent's key is not an ECDSA key")
+	}
+	return issue(&x509.Certificate{
+		Subject:     pkix.Name{CommonName: hostID},
+		DNSNames:    []string{AgentName(hostID)},
+		NotAfter:    time.Now().AddDate(10, 0, 0),
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}, ca.Cert, key, ca.Key)
+}
+
+// LoadOrCreateClientCert loads the certificate the server dials agents with,
+// issuing it on first use and again, with a new key, near its end.
+func (ca *CA) LoadOrCreateClientCert(dir string) (tls.Certificate, error) {
+	certPath, keyPath := filepath.Join(dir, "server.crt"), filepath.Join(dir, "server.key")
+	cert, err := ReadCert(certPath)
+	switch {
+	case err == nil && time.Until(cert.NotAfter) > clientRenewBefore:
+		key, err := LoadOrCreateKey(keyPath)
+		if err != nil {
+			return tls.Certificate{}, err
+		}
+		return TLSCert(cert.Raw, key), nil
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return tls.Certificate{}, err
+	}
+	if err := os.Remove(keyPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return tls.Certificate{}, err
+	}
+	key, err := LoadOrCreateKey(keyPath)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	der, err := issue(&x509.Certificate{
+		Subject:     pkix.Name{CommonName: ServerName},
+		NotAfter:    time.Now().AddDate(10, 0, 0),
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}, ca.Cert, &key.PublicKey, ca.Key)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	return TLSCert(der, key), WriteCert(certPath, der)
+}
 
 // CA is the server's private certificate authority.
 type CA struct {
@@ -110,13 +180,18 @@ func SelfSigned(key *ecdsa.PrivateKey, commonName string) ([]byte, error) {
 
 // sign self-signs template with key, filling in its serial number and start.
 func sign(template *x509.Certificate, key *ecdsa.PrivateKey) ([]byte, error) {
+	return issue(template, template, &key.PublicKey, key)
+}
+
+// issue signs template for pub with the parent's key.
+func issue(template, parent *x509.Certificate, pub *ecdsa.PublicKey, signer *ecdsa.PrivateKey) ([]byte, error) {
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
 		return nil, err
 	}
 	template.SerialNumber = serial
 	template.NotBefore = time.Now().Add(-time.Hour) // allow for clocks that differ
-	return x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	return x509.CreateCertificate(rand.Reader, template, parent, pub, signer)
 }
 
 // TLSCert pairs a DER certificate with its key.

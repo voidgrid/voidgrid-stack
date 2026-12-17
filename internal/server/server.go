@@ -12,6 +12,7 @@ import (
 	"github.com/voidgrid/voidgrid-stack/internal/api"
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
 	"github.com/voidgrid/voidgrid-stack/internal/config"
+	"github.com/voidgrid/voidgrid-stack/internal/fleet"
 	"github.com/voidgrid/voidgrid-stack/internal/pki"
 	"github.com/voidgrid/voidgrid-stack/internal/registry"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
@@ -31,14 +32,20 @@ func Run(ctx context.Context, cfg config.Server) (err error) {
 
 	// The CA signs agents' certificates when they are approved; make it now so
 	// a problem with the data directory shows at the start.
-	if _, err := pki.LoadOrCreateCA(cfg.DataDir); err != nil {
+	ca, err := pki.LoadOrCreateCA(cfg.DataDir)
+	if err != nil {
 		return err
 	}
 	registryCert, err := pki.LoadOrCreateRegistryCert(cfg.DataDir)
 	if err != nil {
 		return err
 	}
-	agents := registry.New(db, registryCert)
+	agents := registry.New(db, registryCert, ca)
+	clientCert, err := ca.LoadOrCreateClientCert(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	hosts := fleet.New(db, ca, clientCert)
 
 	var listen net.ListenConfig
 	ln, err := listen.Listen(ctx, "tcp", cfg.ListenAddr)
@@ -64,8 +71,14 @@ func Run(ctx context.Context, cfg config.Server) (err error) {
 		defer cancel()
 		registered <- agents.Serve(ctx, registerLn)
 	}()
+	polled := make(chan struct{})
+	go func() {
+		defer close(polled)
+		hosts.Run(ctx)
+	}()
 	err = serve(ctx, ln, handler(service, db, agents))
 	cancel()
+	<-polled // before the database closes
 	return errors.Join(err, <-registered)
 }
 

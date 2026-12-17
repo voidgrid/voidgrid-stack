@@ -56,3 +56,10 @@ button.danger { background: var(--bad); }
 .notice { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 16px; }
 .secret { border: 2px solid var(--warn); border-radius: var(--radius); padding: 14px; margin-bottom: 16px; overflow-wrap: anywhere; }
 .secret code { font-size: 16px; user-select: all; }
+.card + .card { margin-top: 10px; }
+.stack { display: grid; gap: 12px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+select { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--fg); }
+summary { cursor: pointer; }
+.warn { color: var(--warn); }
+.bad { color: var(--bad); }

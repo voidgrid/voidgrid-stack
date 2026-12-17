@@ -1,9 +1,10 @@
-// Package agent is the agent role. So far it registers with the server and
-// waits to be approved.
+// Package agent is the agent role: it registers with the server, waits to be
+// approved, and then answers the server's calls.
 package agent
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/tls"
 	"encoding/hex"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"google.golang.org/grpc"
@@ -30,11 +32,17 @@ const (
 	maxBackoff  = 5 * time.Minute
 )
 
-// Agent is this host's identity: a key, and a self-signed certificate over it
-// that the server knows it by until it is approved.
+// Agent is this host's identity: a key, a self-signed certificate over it that
+// the server knows it by until it is approved, and after that the certificate
+// the server issued.
 type Agent struct {
+	dir       string
+	key       *ecdsa.PrivateKey
 	hostname  string
 	bootstrap tls.Certificate
+
+	mu       sync.Mutex // guards enrolled
+	enrolled *identity  // nil until approved
 }
 
 // Load reads the agent's identity from dir, creating it on first use.
@@ -68,7 +76,9 @@ func Load(dir string) (*Agent, error) {
 	if err != nil {
 		return nil, fmt.Errorf("hostname: %w", err)
 	}
-	return &Agent{hostname: hostname, bootstrap: pki.TLSCert(der, key)}, nil
+	a := &Agent{dir: dir, key: key, hostname: hostname, bootstrap: pki.TLSCert(der, key)}
+	a.enrolled, err = a.loadIdentity()
+	return a, err
 }
 
 // Fingerprint is what the server shows for this agent's registration, so a
@@ -86,7 +96,7 @@ type RegisterConfig struct {
 }
 
 // Register announces the agent and then waits for a decision, retrying through
-// failures. It returns when ctx ends.
+// failures. It returns nil once the agent is approved and has its certificate.
 func (a *Agent) Register(ctx context.Context, cfg RegisterConfig) error {
 	if cfg.PollEvery <= 0 {
 		cfg.PollEvery = pollEvery
@@ -102,6 +112,9 @@ func (a *Agent) Register(ctx context.Context, cfg RegisterConfig) error {
 	}()
 	client := agentpb.NewRegistryClient(conn)
 
+	if a.ID() != "" {
+		return nil
+	}
 	registered, rejected := false, false
 	backoff := cfg.PollEvery
 	for {
@@ -129,6 +142,13 @@ func (a *Agent) Register(ctx context.Context, cfg RegisterConfig) error {
 			if err != nil {
 				return err
 			}
+			if res.GetStatus() == agentpb.RegistrationStatus_REGISTRATION_STATUS_APPROVED {
+				if err := a.enroll(res.GetAgentId(), res.GetCertDer(), res.GetCaDer()); err != nil {
+					return fmt.Errorf("install the certificate: %w", err)
+				}
+				slog.Info("approved", "id", a.ID())
+				return nil
+			}
 			now := res.GetStatus() == agentpb.RegistrationStatus_REGISTRATION_STATUS_REJECTED
 			if now && !rejected {
 				slog.Warn("the server rejected this agent")
@@ -136,6 +156,9 @@ func (a *Agent) Register(ctx context.Context, cfg RegisterConfig) error {
 			rejected = now
 			return nil
 		}()
+		if a.ID() != "" {
+			return nil
+		}
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()

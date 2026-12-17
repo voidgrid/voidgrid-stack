@@ -1,13 +1,22 @@
-# Example deployment. Agents can register but cannot be approved yet, and they manage nothing, so
-# they get no Docker socket or stack directory.
+# Example deployment: the server, and the agent for the server's own host. Agents manage nothing
+# yet; they report that they can reach Docker and the stack directories.
 #
-# Create the data directories first, owned by the containers' user:
+# 1. Create the data directories, owned by the containers' user, and tell Compose the group that
+#    owns the Docker socket:
 #
-#   mkdir -p data agent-data && sudo chown 1000:1000 data agent-data
+#      mkdir -p data agent-data && sudo chown 1000:1000 data agent-data
+#      echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" >> .env
 #
-# Start the server alone, finish setup (the setup token is in "docker compose logs server"), copy
-# the join token from the Hosts page into .env as VGST_TOKEN=..., then start the agent.
+# 2. Start the server alone ("docker compose up -d server") and finish setup. The setup token is in
+#    "docker compose logs server".
+# 3. Copy the join token from the Hosts page into .env as VGST_TOKEN=..., then "docker compose up -d".
+# 4. On the Hosts page, check that the fingerprint matches "docker compose logs agent", set the
+#    address to agent:8802 and approve.
+#
 # Put a reverse proxy with HTTPS in front of the web port before opening it up.
+#
+# For an agent on another host, copy the agent service there, set VGST_SERVER to
+# <this server>:8801, publish "8802:8802", and approve it with that host's address.
 services:
   server:
     image: ghcr.io/voidgrid/voidgrid-stack:latest
@@ -36,15 +45,24 @@ services:
     command: ["agent"]
     restart: unless-stopped
     user: "1000:1000"
+    # Lets the agent use the Docker socket. That access is as good as root on this host.
+    group_add:
+      - "${DOCKER_GID:?set DOCKER_GID in .env to the group of /var/run/docker.sock}"
     # The name suggested for this host on the server.
     hostname: my-docker-host
     environment:
       VGST_SERVER: server:8801
       VGST_TOKEN: ${VGST_TOKEN:-}
+      # Comma-separated. Each must be mounted at the same path as on the host.
+      VGST_STACK_DIRS: /opt/stacks
     volumes:
-      # The agent's key. Losing it means registering again.
+      # The agent's key and certificate. Losing them means enrolling again.
       - ./agent-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/stacks:/opt/stacks
     security_opt:
       - no-new-privileges:true
+      # On a host where Docker enforces SELinux, the socket also needs:
+      # - label=disable
     cap_drop:
       - ALL

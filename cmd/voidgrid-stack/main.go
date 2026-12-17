@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 	_ "time/tzdata" // so TZ works in the image
 
@@ -71,31 +71,57 @@ func recoverAccess(ctx context.Context, cfg config.Server, out io.Writer) (err e
 	return err
 }
 
-// runAgent registers with the server and waits.
-func runAgent(ctx context.Context, cfg config.Agent) error {
-	if cfg.Server == "" || cfg.Token == "" {
-		return errors.New("set VGST_SERVER (host:port of the server's registration port) and VGST_TOKEN (the join token on the server's Hosts page)")
-	}
-	token, err := enroll.Parse(cfg.Token)
-	if err != nil {
-		return fmt.Errorf("VGST_TOKEN: %w", err)
-	}
-	_, portText, err := net.SplitHostPort(cfg.Listen)
-	if err != nil {
-		return fmt.Errorf("VGST_AGENT_LISTEN: %w", err)
-	}
-	port, err := strconv.ParseUint(portText, 10, 16)
-	if err != nil || port == 0 {
-		return fmt.Errorf("VGST_AGENT_LISTEN: %q is not a port", portText)
-	}
+// runAgent serves the server's calls, registering first if not yet approved.
+func runAgent(ctx context.Context, cfg config.Agent) (err error) {
 	a, err := agent.Load(cfg.DataDir)
 	if err != nil {
 		return err
 	}
-	slog.Info("agent started", "version", version.Version, "server", cfg.Server, "fingerprint", a.Fingerprint())
-	err = a.Register(ctx, agent.RegisterConfig{Server: cfg.Server, Token: token, ListenPort: int32(port)})
-	if ctx.Err() != nil {
-		return nil // asked to stop
+	lis, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Listen)
+	if err != nil {
+		return fmt.Errorf("VGST_AGENT_LISTEN: %w", err)
 	}
-	return err
+	server := a.Server(agent.Host{DockerSocket: cfg.DockerSocket, StackDirs: cfg.StackDirs})
+	defer server.Stop()
+
+	if a.ID() == "" {
+		register, err := registration(cfg, lis)
+		if err != nil {
+			return errors.Join(err, lis.Close())
+		}
+		go func() {
+			if err := a.Register(ctx, register); err != nil && ctx.Err() == nil {
+				slog.Error("registration stopped", "err", err)
+			}
+		}()
+	}
+
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(lis) }()
+	slog.Info("agent listening", "version", version.Version, "addr", lis.Addr().String(),
+		"id", a.ID(), "fingerprint", a.Fingerprint())
+	select {
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+		return nil
+	}
+}
+
+// registration is what an agent that is not yet approved needs.
+func registration(cfg config.Agent, lis net.Listener) (agent.RegisterConfig, error) {
+	out := agent.RegisterConfig{Server: cfg.Server}
+	if cfg.Server == "" || cfg.Token == "" {
+		return out, errors.New("set VGST_SERVER (host:port of the server's registration port) and VGST_TOKEN (the join token on the server's Hosts page)")
+	}
+	var err error
+	if out.Token, err = enroll.Parse(cfg.Token); err != nil {
+		return out, fmt.Errorf("VGST_TOKEN: %w", err)
+	}
+	address, ok := lis.Addr().(*net.TCPAddr)
+	if !ok || address.Port < 1 || address.Port > math.MaxUint16 {
+		return out, errors.New("VGST_AGENT_LISTEN: not a TCP port")
+	}
+	out.ListenPort = int32(address.Port)
+	return out, nil
 }

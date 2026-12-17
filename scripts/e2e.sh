@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# End-to-end proof in real containers: builds the image, runs the example compose file, enrolls the
+# agent and checks what the server sees. Needs Docker with Compose, curl and python3.
+#
+# The agent gets this machine's Docker socket, and only asks it for its version. Everything else is
+# temporary and removed afterwards.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+IMAGE=voidgrid-stack:e2e
+PROJECT="vgst-e2e-$$"
+WEB="http://127.0.0.1:${E2E_PORT:-18800}"
+T="$(mktemp -d)"
+
+compose() { docker compose -p "$PROJECT" --project-directory "$T" -f "$T/compose.yaml" -f "$T/override.yaml" "$@"; }
+cleanup() {
+  status=$?
+  if [ "$status" -ne 0 ]; then compose logs --no-color 2>/dev/null | tail -30 || true; fi
+  compose down --timeout 5 >/dev/null 2>&1 || true
+  docker rm -f "$PROJECT-wrong" >/dev/null 2>&1 || true
+  rm -rf "$T"
+}
+trap cleanup EXIT
+
+step() { printf '== %s\n' "$*"; }
+die() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
+# api METHOD PATH [JSON], signed in.
+api() { curl -sS --fail -b "$T/jar" -X "$1" ${3:+-H 'Content-Type: application/json' -d "$3"} "$WEB$2"; }
+# field 'python expression over d' reads JSON from stdin.
+field() { python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))' "$1"; }
+# wait_for SECONDS DESCRIPTION COMMAND...
+wait_for() {
+  local deadline=$((SECONDS + $1)) what=$2
+  shift 2
+  until "$@" >/dev/null 2>&1; do
+    [ "$SECONDS" -lt "$deadline" ] || die "timed out waiting for $what"
+    sleep 1
+  done
+}
+
+step "build the image"
+docker build -q --build-arg VERSION=v0.0.0-e2e -f "$ROOT/deploy/docker/Dockerfile" -t "$IMAGE" "$ROOT" >/dev/null
+
+mkdir "$T/data" "$T/agent-data" "$T/stacks"
+cp "$ROOT/deploy/docker-compose.example.yml" "$T/compose.yaml"
+cat > "$T/override.yaml" <<YAML
+services:
+  server:
+    image: $IMAGE
+    user: "$(id -u):$(id -g)"
+    ports: !override ["127.0.0.1:${E2E_PORT:-18800}:8800"]
+  agent:
+    image: $IMAGE
+    user: "$(id -u):$(id -g)"
+    security_opt: ["label=disable"]
+    environment:
+      VGST_STACK_DIRS: $T/stacks
+    volumes: !override
+      - $T/agent-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      - $T/stacks:$T/stacks
+YAML
+echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > "$T/.env"
+
+step "start the server and finish setup"
+compose up -d --wait server >/dev/null 2>&1 || die "the server did not become healthy"
+setup=$(compose logs server --no-color | grep -o 'setup_token=[a-z2-7]*' | tail -1 | cut -d= -f2)
+curl -sS --fail -c "$T/jar" --data-urlencode "token=$setup" "$WEB/setup" >/dev/null
+join=$(api GET /api/v1/join-token | field 'd["token"]')
+
+step "start the agent; it waits for approval"
+echo "VGST_TOKEN=$join" >> "$T/.env"
+compose up -d agent >/dev/null 2>&1
+pending() { [ "$(api GET /api/v1/registrations | field 'len(d["registrations"])')" = 1 ]; }
+wait_for 30 "a pending agent" pending
+read -r id fingerprint <<<"$(api GET /api/v1/registrations | field 'd["registrations"][0]["id"]+" "+d["registrations"][0]["fingerprint"]')"
+compose logs agent --no-color | grep "fingerprint=$fingerprint" >/dev/null || die "the fingerprint differs from the agent's log"
+
+step "a wrong token is refused"
+wrong="vgst1-$(printf 'a%.0s' $(seq 32))-${join##*-}"
+docker run -d --name "$PROJECT-wrong" --network "${PROJECT}_default" --user "$(id -u)" --tmpfs "/data:uid=$(id -u)" \
+  -e VGST_SERVER=server:8801 -e "VGST_TOKEN=$wrong" "$IMAGE" agent >/dev/null
+refused() { docker logs "$PROJECT-wrong" 2>&1 | grep 'wrong join token' >/dev/null; }
+wait_for 30 "the refusal" refused
+pending || die "the wrong token added a registration"
+docker rm -f "$PROJECT-wrong" >/dev/null
+
+step "approve; the host comes online"
+host=$(api POST "/api/v1/registrations/$id/approve" '{"name":"e2e","address":"agent:8802"}' | field 'd["id"]')
+online() { [ "$(api GET /api/v1/hosts | field 'd["hosts"][0]["online"]')" = True ]; }
+wait_for 90 "the host to come online" online
+api GET /api/v1/hosts | field '"agent %s, Docker %s, Compose %s" % tuple(d["hosts"][0]["report"].get(k) or d["hosts"][0]["report"].get(k.replace("version","error")) for k in ("version","docker_version","compose_version"))'
+api GET /api/v1/hosts | field 'd["hosts"][0]["report"]["docker_version"] and d["hosts"][0]["report"]["compose_version"]' >/dev/null ||
+  die "Docker or Compose was not reached"
+[ "$(api GET /api/v1/hosts | field '[(s["readable"], s["writable"]) for s in d["hosts"][0]["report"]["stack_dirs"]]')" = "[(True, True)]" ] ||
+  die "the stack directory is not readable and writable"
+
+step "both restart and find each other again"
+before=$(api GET /api/v1/hosts | field 'd["hosts"][0]["last_seen"]')
+compose restart >/dev/null 2>&1
+seen_again() { [ "$(api GET /api/v1/hosts | field 'd["hosts"][0]["last_seen"]')" != "$before" ] && online; }
+wait_for 90 "the host after a restart" seen_again
+
+step "a stopped agent shows as offline"
+compose stop agent >/dev/null 2>&1
+offline() { ! online; }
+wait_for 90 "the host to go offline" offline
+
+step "remove the host"
+api DELETE "/api/v1/hosts/$host" >/dev/null
+[ "$(api GET /api/v1/hosts | field 'len(d["hosts"])')" = 0 ] || die "the host is still listed"
+
+echo "e2e: OK"

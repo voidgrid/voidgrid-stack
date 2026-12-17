@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package voidgridstack.agent.v1;
+
+option go_package = "github.com/voidgrid/voidgrid-stack/internal/proto/agentpb";
+
+// Agent is served by each agent and dialled by the server, over mutual TLS.
+// Every call, single or streaming, requires the server's certificate.
+service Agent {
+  // Ping reports what the agent is and what it can reach on its host.
+  rpc Ping(PingRequest) returns (PingResponse);
+  // RenewCertificate replaces the agent's certificate before it expires.
+  rpc RenewCertificate(RenewCertificateRequest) returns (RenewCertificateResponse);
+}
+
+message PingRequest {}
+
+message PingResponse {
+  string host_id = 1;
+  string hostname = 2;
+  string version = 3;
+  // Docker Engine and Compose versions, or why they could not be asked.
+  string docker_version = 4;
+  string docker_error = 5;
+  string compose_version = 6;
+  string compose_error = 7;
+  repeated StackDir stack_dirs = 8;
+}
+
+message StackDir {
+  string path = 1;
+  bool readable = 2;
+  bool writable = 3;
+  string error = 4;
+}
+
+message RenewCertificateRequest {
+  bytes cert_der = 1;
+  // The CA, which may have been renewed with the same key.
+  bytes ca_der = 2;
+}
+
+message RenewCertificateResponse {}

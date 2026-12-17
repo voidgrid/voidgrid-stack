@@ -16,3 +16,7 @@ linters:
       - path: internal/agent/register\.go
         linters: [gosec]
         text: G402
+      # A test client that skips verification to see what the agent refuses.
+      - path: internal/agent/serve_test\.go
+        linters: [gosec]
+        text: G402

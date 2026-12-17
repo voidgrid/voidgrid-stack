@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestLoadServer(t *testing.T) {
 	none := func(string) string { return "" }
@@ -15,8 +18,13 @@ func TestLoadServer(t *testing.T) {
 }
 
 func TestLoadAgent(t *testing.T) {
-	got := LoadAgent(func(k string) string { return map[string]string{"VGST_SERVER": "s:8801"}[k] })
-	if want := (Agent{DataDir: "/data", Server: "s:8801", Listen: ":8802"}); got != want {
+	env := map[string]string{"VGST_SERVER": "s:8801", "VGST_STACK_DIRS": " /srv/a, ,/srv/b "}
+	got := LoadAgent(func(k string) string { return env[k] })
+	want := Agent{
+		DataDir: "/data", Server: "s:8801", Listen: ":8802",
+		DockerSocket: "/var/run/docker.sock", StackDirs: []string{"/srv/a", "/srv/b"},
+	}
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("agent = %+v, want %+v", got, want)
 	}
 }

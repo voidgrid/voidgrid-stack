@@ -2,11 +2,13 @@ package api
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
+	"github.com/voidgrid/voidgrid-stack/internal/fleet"
 	"github.com/voidgrid/voidgrid-stack/internal/registry"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
 )
@@ -51,6 +53,86 @@ func registerHosts(api huma.API, service *auth.Service, db *store.Store, agents 
 		return out, nil
 	})
 
+	huma.Get(api, "/api/v1/hosts", func(ctx context.Context, _ *struct{}) (*hostsOutput, error) {
+		list, err := db.Hosts(ctx)
+		if err != nil {
+			return nil, internal(err)
+		}
+		out := &hostsOutput{}
+		out.Body.Hosts = []host{}
+		for _, h := range list {
+			out.Body.Hosts = append(out.Body.Hosts, publicHost(h))
+		}
+		return out, nil
+	})
+
+	// Changing which machines the server controls takes a signed-in person.
+	huma.Post(api, "/api/v1/registrations/{id}/approve", func(ctx context.Context, in *approveInput) (*hostOutput, error) {
+		p, err := person(ctx)
+		if err != nil {
+			return nil, err
+		}
+		h, err := agents.Approve(ctx, in.ID, in.Body.Name, in.Body.Address, in.Body.Replace)
+		if err != nil {
+			return nil, hostError(err)
+		}
+		audit(ctx, service, p, "host.approved", h.Name)
+		return &hostOutput{Body: publicHost(h)}, nil
+	})
+
+	huma.Post(api, "/api/v1/registrations/{id}/reject", func(ctx context.Context, in *idInput) (*struct{}, error) {
+		p, err := person(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := db.RejectRegistration(ctx, in.ID); err != nil {
+			return nil, hostError(err)
+		}
+		audit(ctx, service, p, "registration.rejected", in.ID)
+		return nil, nil
+	})
+
+	huma.Delete(api, "/api/v1/registrations/{id}", func(ctx context.Context, in *idInput) (*struct{}, error) {
+		p, err := person(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := db.ForgetRegistration(ctx, in.ID); err != nil {
+			return nil, hostError(err)
+		}
+		audit(ctx, service, p, "registration.forgotten", in.ID)
+		return nil, nil
+	})
+
+	huma.Put(api, "/api/v1/hosts/{id}", func(ctx context.Context, in *editHostInput) (*struct{}, error) {
+		p, err := person(ctx)
+		if err != nil {
+			return nil, err
+		}
+		name, address, err := registry.CheckHost(in.Body.Name, in.Body.Address)
+		if err == nil {
+			err = db.EditHost(ctx, in.ID, name, address)
+		}
+		if err != nil {
+			return nil, hostError(err)
+		}
+		audit(ctx, service, p, "host.changed", name+" "+address)
+		return nil, nil
+	})
+
+	huma.Delete(api, "/api/v1/hosts/{id}", func(ctx context.Context, in *idInput) (*struct{}, error) {
+		p, err := person(ctx)
+		if err != nil {
+			return nil, err
+		}
+		name, err := db.DeleteHost(ctx, in.ID)
+		if err != nil {
+			return nil, hostError(err)
+		}
+		audit(ctx, service, p, "host.removed", name)
+		return nil, nil
+	})
+
 	current := func(ctx context.Context) (*joinTokenOutput, error) {
 		token, err := agents.JoinToken(ctx)
 		if err != nil {
@@ -77,4 +159,69 @@ func registerHosts(api huma.API, service *auth.Service, db *store.Store, agents 
 		audit(ctx, service, p, "join_token.replaced", "")
 		return current(ctx)
 	})
+}
+
+type host struct {
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Address    string     `json:"address"`
+	Hostname   string     `json:"hostname"`
+	EnrolledAt time.Time  `json:"enrolled_at"`
+	LastSeen   *time.Time `json:"last_seen,omitempty"`
+	LastError  string     `json:"last_error,omitempty"`
+	Online     bool       `json:"online"`
+	Report     fleet.Info `json:"report"`
+}
+
+func publicHost(h store.Host) host {
+	out := host{
+		ID: h.ID, Name: h.Name, Address: h.Address, Hostname: h.Hostname, EnrolledAt: h.EnrolledAt, LastError: h.LastError,
+		Online: fleet.Online(h), Report: fleet.InfoOf(h),
+	}
+	if !h.LastSeen.IsZero() {
+		out.LastSeen = &h.LastSeen
+	}
+	return out
+}
+
+type hostsOutput struct {
+	Body struct {
+		Hosts []host `json:"hosts"`
+	}
+}
+
+type hostOutput struct{ Body host }
+
+type idInput struct {
+	ID string `path:"id"`
+}
+
+type approveInput struct {
+	ID   string `path:"id"`
+	Body struct {
+		Name    string `json:"name,omitempty" maxLength:"64"`
+		Address string `json:"address"`
+		Replace string `json:"replace,omitempty" doc:"ID of a host this agent is the rebuild of"`
+	}
+}
+
+type editHostInput struct {
+	ID   string `path:"id"`
+	Body struct {
+		Name    string `json:"name" maxLength:"64"`
+		Address string `json:"address"`
+	}
+}
+
+// hostError maps what enrollment can refuse to a status.
+func hostError(err error) error {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return huma.Error404NotFound("not found, or no longer in that state")
+	case errors.Is(err, store.ErrExists):
+		return huma.Error409Conflict("that name is taken")
+	case errors.Is(err, registry.ErrInput):
+		return huma.Error422UnprocessableEntity(err.Error())
+	}
+	return internal(err)
 }

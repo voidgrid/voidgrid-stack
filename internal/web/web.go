@@ -70,6 +70,11 @@ func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("GET /{$}", u.hosts)
 	mux.HandleFunc("POST /hosts/join-token", u.newJoinToken)
+	mux.HandleFunc("POST /registrations/{id}/approve", u.approve)
+	mux.HandleFunc("POST /registrations/{id}/reject", u.reject)
+	mux.HandleFunc("POST /registrations/{id}/forget", u.forget)
+	mux.HandleFunc("POST /hosts/{id}", u.editHost)
+	mux.HandleFunc("POST /hosts/{id}/remove", u.removeHost)
 
 	mux.HandleFunc("GET /setup", u.setupForm)
 	mux.HandleFunc("POST /setup", u.setup)

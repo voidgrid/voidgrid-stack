@@ -46,7 +46,11 @@ func newApp(t *testing.T) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	agents := registry.New(db, cert)
+	ca, err := pki.LoadOrCreateCA(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	agents := registry.New(db, cert, ca)
 	srv := httptest.NewServer(handler(service, db, agents))
 	t.Cleanup(srv.Close)
 	return &app{t: t, db: db, service: service, agents: agents, url: srv.URL, client: newBrowser(t)}

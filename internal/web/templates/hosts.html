@@ -1,17 +1,81 @@
 {{define "content"}}
 {{with .Data}}
-<h2>Waiting for approval</h2>
+<h2>Hosts</h2>
 <div class="card">
-  {{if .Registrations}}
+  {{if .Hosts}}
   <table>
-    <tr><th>Host</th><th>Address</th><th>Version</th><th>Fingerprint</th><th>Last seen</th></tr>
-    {{range .Registrations}}
-    <tr><td>{{.Hostname}}</td><td>{{.Address}}</td><td>{{.Version}}</td><td>{{.Fingerprint}}</td><td>{{when .LastSeen}}</td></tr>
+    <tr><th>Name and address</th><th>State</th><th>Versions</th><th>Stack directories</th><th></th></tr>
+    {{range .Hosts}}
+    <tr>
+      <td>
+        <form class="row" method="post" action="/hosts/{{.ID}}">
+          <input name="name" value="{{.Name}}" aria-label="Name" required>
+          <input name="address" value="{{.Address}}" aria-label="Address" required>
+          <button class="plain" type="submit">Save</button>
+        </form>
+      </td>
+      <td>
+        {{if .Online}}online{{else}}<span class="bad">offline</span>{{end}}
+        <div class="hint">last seen {{when .LastSeen}}</div>
+        {{if .LastError}}<div class="bad">{{.LastError}}</div>{{end}}
+      </td>
+      <td>
+        {{with .Info}}
+        {{if .Version}}<div>agent {{.Version}}</div>{{end}}
+        {{if .DockerVersion}}<div>Docker {{.DockerVersion}}</div>{{end}}
+        {{if .DockerError}}<div class="bad">{{.DockerError}}</div>{{end}}
+        {{if .ComposeVersion}}<div>Compose {{.ComposeVersion}}</div>{{end}}
+        {{if .ComposeError}}<div class="bad">{{.ComposeError}}</div>{{end}}
+        {{end}}
+      </td>
+      <td>
+        {{range .Info.StackDirs}}
+        <div>{{.Path}}
+          {{if .Error}}<span class="bad">{{.Error}}</span>
+          {{else if not .Readable}}<span class="bad">cannot read</span>
+          {{else if not .Writable}}<span class="warn">read-only</span>
+          {{else}}read and write{{end}}
+        </div>
+        {{else}}<span class="hint">none</span>{{end}}
+      </td>
+      <td><details><summary>Remove</summary>
+        <form method="post" action="/hosts/{{.ID}}/remove"><button class="danger" type="submit">Remove {{.Name}}</button></form>
+      </details></td>
+    </tr>
     {{end}}
   </table>
-  {{else}}<p class="empty">No agent is waiting.</p>{{end}}
+  {{else}}<p class="empty">No hosts yet.</p>{{end}}
 </div>
-<p class="hint">Approving an agent is not built yet.</p>
+
+<h2>Waiting for approval</h2>
+{{range $r := .Registrations}}
+<div class="card form">
+  <p><strong>{{$r.Hostname}}</strong> · version {{$r.Version}} · last seen {{when $r.LastSeen}}</p>
+  <p class="hint">Fingerprint. It must match the one in this agent's log:</p>
+  <p><code>{{$r.Fingerprint}}</code></p>
+  {{if eq $r.Status "pending"}}
+  <form class="stack" method="post" action="/registrations/{{$r.ID}}/approve">
+    <label>Name <input name="name" value="{{$r.Hostname}}" maxlength="64"></label>
+    <label>Address the server dials <input name="address" value="{{$r.Address}}" required></label>
+    {{if $.Data.Hosts}}
+    <label>This is
+      <select name="replace">
+        <option value="">a new host</option>
+        {{range $.Data.Hosts}}<option value="{{.ID}}">a rebuild of {{.Name}} (keeps its name)</option>{{end}}
+      </select>
+    </label>
+    {{end}}
+    <div><button type="submit">Approve</button></div>
+  </form>
+  <form method="post" action="/registrations/{{$r.ID}}/reject"><button class="plain" type="submit">Reject</button></form>
+  {{else}}
+  <p class="warn">Rejected.</p>
+  <form method="post" action="/registrations/{{$r.ID}}/forget"><button class="plain" type="submit">Forget, so it can ask again</button></form>
+  {{end}}
+</div>
+{{else}}
+<div class="card"><p class="empty">No agent is waiting.</p></div>
+{{end}}
 
 <h2>Add a host</h2>
 <div class="card form">

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -44,14 +45,18 @@ type Registry struct {
 
 	db   *store.Store
 	cert tls.Certificate
+	ca   *pki.CA
 
 	mu       sync.Mutex // guards the secret, the cap and the refusal log
 	refused  int
 	lastWarn time.Time
 }
 
-// New returns a Registry whose port presents cert.
-func New(db *store.Store, cert tls.Certificate) *Registry { return &Registry{db: db, cert: cert} }
+// New returns a Registry whose port presents cert and whose approvals are
+// signed by ca.
+func New(db *store.Store, cert tls.Certificate, ca *pki.CA) *Registry {
+	return &Registry{db: db, cert: cert, ca: ca}
+}
 
 func (r *Registry) secretLocked(ctx context.Context) ([]byte, error) {
 	stored, err := r.db.Setting(ctx, settingSecret)
@@ -214,8 +219,14 @@ func (r *Registry) Poll(ctx context.Context, _ *agentpb.PollRequest) (*agentpb.P
 	if err != nil {
 		return nil, internal("look up the registration", err)
 	}
-	if reg.Status == store.RegistrationRejected {
+	switch reg.Status {
+	case store.RegistrationRejected:
 		return &agentpb.PollResponse{Status: agentpb.RegistrationStatus_REGISTRATION_STATUS_REJECTED}, nil
+	case store.RegistrationApproved:
+		return &agentpb.PollResponse{
+			Status:  agentpb.RegistrationStatus_REGISTRATION_STATUS_APPROVED,
+			AgentId: reg.HostID, CertDer: reg.Issued, CaDer: r.ca.Cert.Raw,
+		}, nil
 	}
 	return &agentpb.PollResponse{Status: agentpb.RegistrationStatus_REGISTRATION_STATUS_PENDING}, nil
 }
@@ -246,4 +257,60 @@ func clean(s string, limit int) string {
 		return string(runes[:limit])
 	}
 	return s
+}
+
+// ErrInput is a mistake in what was asked for, safe to show.
+var ErrInput = errors.New("invalid")
+
+// CheckHost tidies and validates what a person types for a host.
+func CheckHost(name, address string) (string, string, error) {
+	name, address = clean(name, 64), strings.TrimSpace(address)
+	if name == "" {
+		return "", "", fmt.Errorf("%w: a name is required", ErrInput)
+	}
+	host, port, err := net.SplitHostPort(address)
+	if n, convErr := strconv.Atoi(port); err != nil || convErr != nil || host == "" || n < 1 || n > 65535 {
+		return "", "", fmt.Errorf("%w: the address must be host:port", ErrInput)
+	}
+	return name, address, nil
+}
+
+// Approve accepts a pending registration as a new host called name, or, with
+// replace set to a host's ID, as that host rebuilt: it keeps its ID and name.
+// The server will dial it at address.
+func (r *Registry) Approve(ctx context.Context, registrationID, name, address, replace string) (store.Host, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	reg, err := r.db.Registration(ctx, registrationID)
+	if err != nil {
+		return store.Host{}, err
+	}
+	if reg.Status != store.RegistrationPending {
+		return store.Host{}, fmt.Errorf("%w: the registration is %s", ErrInput, reg.Status)
+	}
+	hostID := reg.ID
+	if replace != "" {
+		old, err := r.db.Host(ctx, replace)
+		if err != nil {
+			return store.Host{}, err
+		}
+		hostID, name = old.ID, old.Name
+	}
+	name, address, err = CheckHost(name, address)
+	if err != nil {
+		return store.Host{}, err
+	}
+	agentCert, err := x509.ParseCertificate(reg.Certificate)
+	if err != nil {
+		return store.Host{}, fmt.Errorf("the agent's certificate: %w", err)
+	}
+	issued, err := r.ca.SignAgent(hostID, agentCert.PublicKey)
+	if err != nil {
+		return store.Host{}, err
+	}
+	host := store.Host{ID: hostID, Name: name, Address: address, Hostname: reg.Hostname, Certificate: issued}
+	if err := r.db.Approve(ctx, reg.ID, host, replace != ""); err != nil {
+		return store.Host{}, err
+	}
+	return r.db.Host(ctx, hostID)
 }
