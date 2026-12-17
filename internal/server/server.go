@@ -12,6 +12,8 @@ import (
 	"github.com/voidgrid/voidgrid-stack/internal/api"
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
 	"github.com/voidgrid/voidgrid-stack/internal/config"
+	"github.com/voidgrid/voidgrid-stack/internal/pki"
+	"github.com/voidgrid/voidgrid-stack/internal/registry"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
 	"github.com/voidgrid/voidgrid-stack/internal/version"
 	"github.com/voidgrid/voidgrid-stack/internal/web"
@@ -27,16 +29,44 @@ func Run(ctx context.Context, cfg config.Server) (err error) {
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
 
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.ListenAddr)
+	// The CA signs agents' certificates when they are approved; make it now so
+	// a problem with the data directory shows at the start.
+	if _, err := pki.LoadOrCreateCA(cfg.DataDir); err != nil {
+		return err
+	}
+	registryCert, err := pki.LoadOrCreateRegistryCert(cfg.DataDir)
 	if err != nil {
 		return err
 	}
-	slog.Info("server listening", "version", version.Version, "addr", ln.Addr().String(), "data", cfg.DataDir)
+	agents := registry.New(db, registryCert)
+
+	var listen net.ListenConfig
+	ln, err := listen.Listen(ctx, "tcp", cfg.ListenAddr)
+	if err != nil {
+		return err
+	}
+	registerLn, err := listen.Listen(ctx, "tcp", cfg.RegisterAddr)
+	if err != nil {
+		return errors.Join(err, ln.Close())
+	}
+	slog.Info("server listening", "version", version.Version, "addr", ln.Addr().String(),
+		"registration", registerLn.Addr().String(), "data", cfg.DataDir)
 	service := auth.New(db)
 	if err := announceSetup(ctx, service); err != nil {
 		return err
 	}
-	return serve(ctx, ln, handler(service, db))
+
+	// Either port failing stops both.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	registered := make(chan error, 1)
+	go func() {
+		defer cancel()
+		registered <- agents.Serve(ctx, registerLn)
+	}()
+	err = serve(ctx, ln, handler(service, db, agents))
+	cancel()
+	return errors.Join(err, <-registered)
 }
 
 // announceSetup logs the setup token while setup is still to be done.
@@ -57,7 +87,7 @@ func announceSetup(ctx context.Context, service *auth.Service) error {
 const maxBody = 1 << 20
 
 // handler routes requests.
-func handler(service *auth.Service, db *store.Store) http.Handler {
+func handler(service *auth.Service, db *store.Store, agents *registry.Registry) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
@@ -67,8 +97,8 @@ func handler(service *auth.Service, db *store.Store) http.Handler {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	web.Register(mux, service, db)
-	api.Register(mux, service, db)
+	web.Register(mux, service, db, agents)
+	api.Register(mux, service, db, agents)
 	// Refuses a browser's cross-site form posts; requests from scripts carry no
 	// origin and pass, then need a token.
 	csrf := http.NewCrossOriginProtection()

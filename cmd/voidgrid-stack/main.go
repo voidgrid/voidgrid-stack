@@ -8,13 +8,17 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	_ "time/tzdata" // so TZ works in the image
 
+	"github.com/voidgrid/voidgrid-stack/internal/agent"
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
 	"github.com/voidgrid/voidgrid-stack/internal/config"
+	"github.com/voidgrid/voidgrid-stack/internal/enroll"
 	"github.com/voidgrid/voidgrid-stack/internal/server"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
 	"github.com/voidgrid/voidgrid-stack/internal/version"
@@ -40,9 +44,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	case "server":
 		return server.Run(ctx, config.LoadServer(os.Getenv))
 	case "agent":
-		slog.Info("agent started; it has no features yet", "version", version.Version)
-		<-ctx.Done()
-		return nil
+		return runAgent(ctx, config.LoadAgent(os.Getenv))
 	case "recover":
 		return recoverAccess(ctx, config.LoadServer(os.Getenv), out)
 	case "version":
@@ -66,5 +68,34 @@ func recoverAccess(ctx context.Context, cfg config.Server, out io.Writer) (err e
 		return err
 	}
 	_, err = fmt.Fprintf(out, "Recovery codes and sessions removed. Open /setup and enter this token:\n%s\n", token)
+	return err
+}
+
+// runAgent registers with the server and waits.
+func runAgent(ctx context.Context, cfg config.Agent) error {
+	if cfg.Server == "" || cfg.Token == "" {
+		return errors.New("set VGST_SERVER (host:port of the server's registration port) and VGST_TOKEN (the join token on the server's Hosts page)")
+	}
+	token, err := enroll.Parse(cfg.Token)
+	if err != nil {
+		return fmt.Errorf("VGST_TOKEN: %w", err)
+	}
+	_, portText, err := net.SplitHostPort(cfg.Listen)
+	if err != nil {
+		return fmt.Errorf("VGST_AGENT_LISTEN: %w", err)
+	}
+	port, err := strconv.ParseUint(portText, 10, 16)
+	if err != nil || port == 0 {
+		return fmt.Errorf("VGST_AGENT_LISTEN: %q is not a port", portText)
+	}
+	a, err := agent.Load(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	slog.Info("agent started", "version", version.Version, "server", cfg.Server, "fingerprint", a.Fingerprint())
+	err = a.Register(ctx, agent.RegisterConfig{Server: cfg.Server, Token: token, ListenPort: int32(port)})
+	if ctx.Err() != nil {
+		return nil // asked to stop
+	}
 	return err
 }

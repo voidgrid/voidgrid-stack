@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/voidgrid/voidgrid-stack/internal/version"
@@ -27,7 +28,18 @@ func TestVersion(t *testing.T) {
 	}
 }
 
+func TestAgentNeedsAServerAndToken(t *testing.T) {
+	t.Setenv("VGST_SERVER", "")
+	t.Setenv("VGST_TOKEN", "")
+	if err := run(context.Background(), []string{"agent"}, &bytes.Buffer{}); err == nil {
+		t.Fatal("want an error")
+	}
+}
+
 func TestAgentStopsWithContext(t *testing.T) {
+	t.Setenv("VGST_SERVER", "127.0.0.1:1")
+	t.Setenv("VGST_TOKEN", "vgst1-"+strings.Repeat("a", 32)+"-"+strings.Repeat("0", 32))
+	t.Setenv("VGST_DATA", t.TempDir())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := run(ctx, []string{"agent"}, &bytes.Buffer{}); err != nil {

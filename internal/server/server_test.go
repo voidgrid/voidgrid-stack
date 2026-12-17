@@ -16,6 +16,8 @@ import (
 	"github.com/voidgrid/voidgrid-stack/internal/api"
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
 	"github.com/voidgrid/voidgrid-stack/internal/config"
+	"github.com/voidgrid/voidgrid-stack/internal/pki"
+	"github.com/voidgrid/voidgrid-stack/internal/registry"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
 )
 
@@ -23,6 +25,7 @@ type app struct {
 	t       *testing.T
 	db      *store.Store
 	service *auth.Service
+	agents  *registry.Registry
 	url     string
 	client  *http.Client // keeps cookies, does not follow redirects
 }
@@ -39,9 +42,14 @@ func newApp(t *testing.T) *app {
 		}
 	})
 	service := auth.New(db)
-	srv := httptest.NewServer(handler(service, db))
+	cert, err := pki.LoadOrCreateRegistryCert(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	agents := registry.New(db, cert)
+	srv := httptest.NewServer(handler(service, db, agents))
 	t.Cleanup(srv.Close)
-	return &app{t: t, db: db, service: service, url: srv.URL, client: newBrowser(t)}
+	return &app{t: t, db: db, service: service, agents: agents, url: srv.URL, client: newBrowser(t)}
 }
 
 func newBrowser(t *testing.T) *http.Client {
@@ -139,7 +147,7 @@ func TestEverythingIsClosedUntilSignedIn(t *testing.T) {
 	check("after setup", "/auth/login")
 
 	// Every operation in the API's own description is closed too.
-	spec := api.Register(http.NewServeMux(), a.service, a.db).OpenAPI()
+	spec := api.Register(http.NewServeMux(), a.service, a.db, a.agents).OpenAPI()
 	for path := range spec.Paths {
 		if res := a.do(newBrowser(t), http.MethodGet, strings.ReplaceAll(path, "{id}", "1"), nil); res.status != http.StatusUnauthorized {
 			t.Errorf("GET %s = %d, want 401", path, res.status)
@@ -299,8 +307,43 @@ func TestServeStopsWithContext(t *testing.T) {
 }
 
 func TestRunFailsWithoutADataDirectory(t *testing.T) {
-	err := Run(context.Background(), config.Server{ListenAddr: "127.0.0.1:0", DataDir: "/dev/null/nope"})
+	err := Run(context.Background(), config.Server{ListenAddr: "127.0.0.1:0", RegisterAddr: "127.0.0.1:0", DataDir: "/dev/null/nope"})
 	if err == nil {
 		t.Fatal("want an error")
+	}
+}
+
+func TestJoinTokenIsForPeopleOnly(t *testing.T) {
+	a := newApp(t)
+	a.setup()
+	home := a.get("/")
+	token, err := a.agents.JoinToken(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(home.body, token) {
+		t.Error("the Hosts page does not show the join token")
+	}
+	if res := a.get("/api/v1/join-token"); res.status != http.StatusOK || !strings.Contains(res.body, token) {
+		t.Errorf("join token for a session = %d", res.status)
+	}
+	secret, _, err := a.service.NewToken(context.Background(), "all", auth.Scopes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		res := a.do(newBrowser(t), method, "/api/v1/join-token", nil, "Authorization", "Bearer "+secret)
+		if res.status != http.StatusForbidden || strings.Contains(res.body, token) {
+			t.Errorf("%s join token with an API token = %d", method, res.status)
+		}
+	}
+	if res := a.post("/hosts/join-token", nil); res.status != http.StatusSeeOther {
+		t.Errorf("new join token = %d", res.status)
+	}
+	if strings.Contains(a.get("/").body, token) {
+		t.Error("the old token is still shown")
+	}
+	if res := a.get("/api/v1/registrations"); res.status != http.StatusOK || !strings.Contains(res.body, `"registrations":[]`) {
+		t.Errorf("registrations = %d %s", res.status, res.body)
 	}
 }

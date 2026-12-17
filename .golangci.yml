@@ -12,3 +12,7 @@ linters:
       - path: internal/auth/cookies\.go
         linters: [gosec]
         text: G124
+      # Registration checks the server's certificate against the join token's pin instead (see dial).
+      - path: internal/agent/register\.go
+        linters: [gosec]
+        text: G402

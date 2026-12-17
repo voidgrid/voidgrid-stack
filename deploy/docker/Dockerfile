@@ -33,9 +33,9 @@ RUN addgroup -g 1000 voidgrid && \
     adduser -D -H -u 1000 -G voidgrid voidgrid && \
     mkdir -p /data && chown 1000:1000 /data
 USER 1000:1000
-ENV VGST_LISTEN_ADDR=0.0.0.0:8800
+ENV VGST_LISTEN_ADDR=0.0.0.0:8800 VGST_REGISTER_ADDR=0.0.0.0:8801
 VOLUME ["/data"]
-EXPOSE 8800
+EXPOSE 8800 8801
 # No HEALTHCHECK here: only the server listens. The example compose file sets the server's.
 ENTRYPOINT ["/usr/local/bin/voidgrid-stack"]
 CMD ["server"]

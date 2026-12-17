@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
+	"github.com/voidgrid/voidgrid-stack/internal/registry"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
 	"github.com/voidgrid/voidgrid-stack/internal/version"
 )
@@ -83,7 +84,7 @@ type auditOutput struct {
 }
 
 // Register adds the API to mux.
-func Register(mux *http.ServeMux, service *auth.Service, db *store.Store) huma.API {
+func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents *registry.Registry) huma.API {
 	config := huma.DefaultConfig("voidgrid-stack", version.Version)
 	config.OpenAPIPath = "/api/v1/openapi"
 	config.SchemasPath = "/api/v1/schemas"
@@ -152,6 +153,8 @@ func Register(mux *http.ServeMux, service *auth.Service, db *store.Store) huma.A
 		return nil, nil
 	})
 
+	registerHosts(api, service, db, agents)
+
 	huma.Get(api, "/api/v1/audit", func(ctx context.Context, in *auditInput) (*auditOutput, error) {
 		events, err := db.Events(ctx, in.Limit)
 		if err != nil {
@@ -167,12 +170,12 @@ func Register(mux *http.ServeMux, service *auth.Service, db *store.Store) huma.A
 	return api
 }
 
-// person refuses API tokens: a token must not be able to make another one with
-// more scopes than it has.
+// person refuses API tokens. A token must not make another with more scopes than
+// it has, or read the join token.
 func person(ctx context.Context) (auth.Principal, error) {
 	p, ok := auth.From(ctx)
 	if !ok || !p.IsSession() {
-		return p, huma.Error403Forbidden("sign in to manage tokens; an API token cannot")
+		return p, huma.Error403Forbidden("sign in for this; an API token cannot do it")
 	}
 	return p, nil
 }

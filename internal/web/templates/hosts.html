@@ -1,0 +1,27 @@
+{{define "content"}}
+{{with .Data}}
+<h2>Waiting for approval</h2>
+<div class="card">
+  {{if .Registrations}}
+  <table>
+    <tr><th>Host</th><th>Address</th><th>Version</th><th>Fingerprint</th><th>Last seen</th></tr>
+    {{range .Registrations}}
+    <tr><td>{{.Hostname}}</td><td>{{.Address}}</td><td>{{.Version}}</td><td>{{.Fingerprint}}</td><td>{{when .LastSeen}}</td></tr>
+    {{end}}
+  </table>
+  {{else}}<p class="empty">No agent is waiting.</p>{{end}}
+</div>
+<p class="hint">Approving an agent is not built yet.</p>
+
+<h2>Add a host</h2>
+<div class="card form">
+  <p class="hint">Give the agent this join token as <code>VGST_TOKEN</code>, and this server's registration port
+    as <code>VGST_SERVER</code>.</p>
+  <div class="secret"><code>{{.JoinToken}}</code></div>
+  <form method="post" action="/hosts/join-token">
+    <p class="hint">A new token stops the old one working and drops the agents that are waiting.</p>
+    <button class="plain" type="submit">Replace the token</button>
+  </form>
+</div>
+{{end}}
+{{end}}

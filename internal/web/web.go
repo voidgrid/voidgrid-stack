@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
+	"github.com/voidgrid/voidgrid-stack/internal/registry"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
 	"github.com/voidgrid/voidgrid-stack/internal/version"
 )
@@ -36,7 +37,7 @@ var funcs = template.FuncMap{
 
 var pages = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
-	for _, name := range []string{"home", "setup", "signin", "settings", "tokens", "audit"} {
+	for _, name := range []string{"hosts", "setup", "signin", "settings", "tokens", "audit"} {
 		out[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return out
@@ -54,21 +55,21 @@ type page struct {
 }
 
 type ui struct {
-	auth *auth.Service
-	db   *store.Store
+	auth   *auth.Service
+	db     *store.Store
+	agents *registry.Registry
 }
 
 // Register adds the pages and their static files to mux.
-func Register(mux *http.ServeMux, service *auth.Service, db *store.Store) {
+func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents *registry.Registry) {
 	static, err := fs.Sub(files, "static")
 	if err != nil {
 		panic(err) // the directory is embedded above
 	}
-	u := &ui{auth: service, db: db}
+	u := &ui{auth: service, db: db, agents: agents}
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		u.render(w, r, http.StatusOK, "home", page{Title: "Home", Nav: "home"})
-	})
+	mux.HandleFunc("GET /{$}", u.hosts)
+	mux.HandleFunc("POST /hosts/join-token", u.newJoinToken)
 
 	mux.HandleFunc("GET /setup", u.setupForm)
 	mux.HandleFunc("POST /setup", u.setup)
