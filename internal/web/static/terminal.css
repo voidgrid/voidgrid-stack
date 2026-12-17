@@ -1,0 +1,32 @@
+/* Theme tokens. Every colour, the font and the corner radius come from here.
+   Green on black, like a terminal. Status colours stay red and amber so a
+   failure never reads as success. */
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --card: #040a05;
+  --fg: #33ff66;
+  --muted: #1fa84a;
+  --line: #0f4a22;
+  --accent: #00ff66;
+  --bad: #ff5555;
+  --warn: #ffb000;
+  --font: ui-monospace, "JetBrains Mono", "Fira Code", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --radius: 2px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--font); }
+::selection { background: var(--accent); color: var(--bg); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header { padding: 12px 24px; border-bottom: 1px solid var(--line); display: flex; gap: 24px; align-items: baseline; flex-wrap: wrap; }
+header h1 { font-size: 17px; margin: 0; }
+header .ver { margin-left: auto; color: var(--muted); font-size: 13px; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; }
+.empty { padding: 0 14px; color: var(--muted); }
+@media (max-width: 700px) {
+  main { padding: 16px; }
+  header { padding: 12px 16px; }
+}

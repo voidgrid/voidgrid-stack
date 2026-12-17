@@ -1,5 +1,6 @@
-# Example deployment. Neither role manages anything yet: the server answers /healthz and the
-# agent waits. So the agent is not given the Docker socket or any stack directory.
+# Example deployment. Neither role manages anything yet: the server shows an empty home page and
+# the agent waits. So the agent is not given the Docker socket or any stack directory. There is no
+# sign-in yet: keep the port on localhost.
 #
 # Create the data directory first, owned by the container's user:
 #
