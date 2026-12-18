@@ -1,0 +1,26 @@
+{{define "content"}}
+{{with .Data}}
+<h2>Apply {{.Project}} <span class="hint">on {{.Host}}</span></h2>
+<p class="hint"><a href="{{.StackURL}}">the stack</a>. This recreates the services whose containers were made from other configuration than the files give now, and no others.</p>
+{{with .Review}}
+{{if .Error}}<div class="alert">Compose cannot read the stack's files: <pre class="output">{{.Error}}</pre></div>
+{{else}}
+<div class="card"><table>
+  <tr><th>Service</th><th>What an apply does</th></tr>
+  {{range .Services}}<tr><td>{{.Name}}</td><td>{{if eq .Change "unchanged"}}<span class="hint">stays as it is</span>{{else}}<strong>{{.Change}}</strong>{{end}}{{with .Because}} <span class="hint">because it shares the network, pid or ipc of {{join . ", "}}, which is recreated</span>{{end}}{{if eq .Change "remove"}} <span class="warn">the files no longer define it: its container is removed, its volumes are kept</span>{{end}}{{if .Linked}} <span class="hint">shares the namespace of another service, so it is recreated with that one or by an edit to it</span>{{end}}{{with .Foreign}} <span class="hint">made by Compose {{.}}: whether it differs cannot be told, so only an edit that changes it recreates it</span>{{end}}{{if .Drifted}} <span class="warn">differs from the files</span>{{end}}</td></tr>{{end}}
+</table></div>
+{{if .Unset}}<div class="alert">These variables are used but not set; compose fills in blanks: <strong>{{join .Unset ", "}}</strong></div>{{end}}
+{{end}}
+{{end}}
+{{if .Changed}}
+<form method="post" action="/stack/apply" class="actions">
+  <input type="hidden" name="host" value="{{.HostID}}">
+  <input type="hidden" name="project" value="{{.Project}}">
+  <input type="hidden" name="dir" value="{{.Dir}}">
+  <input type="hidden" name="plan" value="{{.Review.Plan}}">
+  {{if .Review.NeedsConfirmation}}<label class="check"><input type="checkbox" name="confirmed" value="yes"> Something is removed, differs from the files, or a variable is not set. I want to go on</label>{{end}}
+  <button type="submit" class="danger">Apply to {{join .Changed ", "}}</button>
+</form>
+{{else}}<p class="hint">Everything that runs matches the files. There is nothing to apply.</p>{{end}}
+{{end}}
+{{end}}

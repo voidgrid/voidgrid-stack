@@ -69,3 +69,85 @@ func (c *Client) ComposeConfig(ctx context.Context, dir, project string, files, 
 	}
 	return out, nil
 }
+
+// Replacement stands proposed content in for one file of a stack, so compose can
+// be asked about a change before it is written. The stack's directory is
+// untouched: a compose file goes in on standard input, an env file through a
+// temporary file that is removed afterwards.
+type Replacement struct {
+	Path    string // the file as compose is told of it
+	Content []byte
+	Env     bool // an env file; otherwise a compose file
+}
+
+// apply puts the replacement into the files and env files compose is given. It
+// returns what to give compose, what to send it on standard input, and a
+// function that removes what was made.
+func apply(rep *Replacement, files, envFiles []string) (outFiles, outEnv []string, stdin io.Reader, cleanup func() error, err error) {
+	cleanup = func() error { return nil }
+	if rep == nil {
+		return files, envFiles, nil, cleanup, nil
+	}
+	if !rep.Env {
+		return substitute(files, rep.Path, "-"), envFiles, bytes.NewReader(rep.Content), cleanup, nil
+	}
+	tmp, err := os.CreateTemp("", "vgst-env-*")
+	if err != nil {
+		return nil, nil, nil, cleanup, err
+	}
+	cleanup = func() error { return os.Remove(tmp.Name()) }
+	if _, err := tmp.Write(rep.Content); err != nil {
+		return nil, nil, nil, cleanup, errors.Join(err, tmp.Close())
+	}
+	if err := tmp.Close(); err != nil {
+		return nil, nil, nil, cleanup, err
+	}
+	return files, substitute(envFiles, rep.Path, tmp.Name()), nil, cleanup, nil
+}
+
+// output runs a compose command with the replacement in place and returns what
+// it printed and warned of. Its error is compose's own message.
+func (c *Client) output(ctx context.Context, dir, project string, files, envFiles, profiles []string, rep *Replacement, args ...string) (stdout, stderr string, err error) {
+	files, envFiles, stdin, cleanup, err := apply(rep, files, envFiles)
+	defer func() { err = errors.Join(err, cleanup()) }()
+	if err != nil {
+		return "", "", err
+	}
+	cmd := c.compose(ctx, dir, project, files, envFiles, profiles, args...)
+	var out, errOut bytes.Buffer
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, &out, &errOut
+	if err := cmd.Run(); err != nil {
+		if msg := strings.TrimSpace(errOut.String()); msg != "" {
+			return "", "", errors.New(msg)
+		}
+		return "", "", fmt.Errorf("run docker compose %s: %w", args[0], err)
+	}
+	return out.String(), errOut.String(), nil
+}
+
+// ComposeHashes runs `docker compose config --hash "*"` for the services the
+// profiles select, and returns what it printed and what it warned of. The files
+// must be given when a compose file is replaced: stdin stands for one of them,
+// and compose would not look for the others.
+func (c *Client) ComposeHashes(ctx context.Context, dir, project string, files, envFiles, profiles []string, rep *Replacement) (stdout, stderr string, err error) {
+	return c.output(ctx, dir, project, files, envFiles, profiles, rep, "config", "--hash", "*")
+}
+
+// ComposeShape runs `docker compose config --format json` with every profile
+// on, so that it names every service the files define, and returns the JSON.
+func (c *Client) ComposeShape(ctx context.Context, dir, project string, files, envFiles []string, rep *Replacement) ([]byte, error) {
+	stdout, _, err := c.output(ctx, dir, project, files, envFiles, []string{"*"}, rep, "config", "--format", "json")
+	return []byte(stdout), err
+}
+
+// substitute replaces path in list, or adds it if it is not there.
+func substitute(list []string, path, with string) []string {
+	out := append([]string{}, list...)
+	for i, p := range out {
+		if p == path {
+			out[i] = with
+			return out
+		}
+	}
+	return append(out, with)
+}

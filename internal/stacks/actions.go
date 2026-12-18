@@ -19,10 +19,13 @@ const (
 	ActionRestart  Action = "restart"  // restart the containers
 	ActionPull     Action = "pull"     // pull the images
 	ActionRedeploy Action = "redeploy" // recreate every container
+	// ActionApply recreates the services whose configuration differs from what
+	// is running, and only those. It takes the plan that was reviewed.
+	ActionApply Action = "apply"
 )
 
 // Actions lists them all.
-var Actions = []Action{ActionUp, ActionDown, ActionStop, ActionStart, ActionRestart, ActionPull, ActionRedeploy}
+var Actions = []Action{ActionUp, ActionDown, ActionStop, ActionStart, ActionRestart, ActionPull, ActionRedeploy, ActionApply}
 
 // ErrInvalid is a request that no stack could do.
 var ErrInvalid = errors.New("invalid request")

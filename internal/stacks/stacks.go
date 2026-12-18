@@ -35,6 +35,7 @@ type Service struct {
 
 // Container is one container of a service.
 type Container struct {
+	ID       string `json:"-"` // stays on the host
 	Name     string `json:"name"`
 	Image    string `json:"image"`
 	State    string `json:"state"`            // Docker's: running, exited, restarting, ...
@@ -42,6 +43,11 @@ type Container struct {
 	ExitCode int    `json:"exit_code,omitempty"`
 	Status   string `json:"status"`         // Docker's text, with the age
 	Idle     bool   `json:"idle,omitempty"` // stopped by Sablier, to be started on demand
+	// ConfigHash is what compose recorded of the service's configuration when it
+	// made the container. It stays on the host.
+	ConfigHash string `json:"-"`
+	// ComposeVersion is the version of Compose that made the container.
+	ComposeVersion string `json:"-"`
 }
 
 // Condition is what to show for the container.

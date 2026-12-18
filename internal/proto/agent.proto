@@ -20,6 +20,16 @@ service Agent {
   // Logs streams the logs of a stack's containers, running or stopped. With
   // follow it carries on until the caller goes away.
   rpc Logs(LogsRequest) returns (stream LogEvent);
+  // ListFiles reports the files a stack's configuration comes from.
+  rpc ListFiles(ListFilesRequest) returns (ListFilesResponse);
+  // ReadFile returns one of them.
+  rpc ReadFile(FileRequest) returns (ReadFileResponse);
+  // PreviewFile says what saving new content would change and what applying it
+  // would do to the running stack, without writing anything. With no file it
+  // says what applying the files as they are would do.
+  rpc PreviewFile(WriteFileRequest) returns (PreviewFileResponse);
+  // WriteFile saves new content, keeping a copy of the file as it was.
+  rpc WriteFile(WriteFileRequest) returns (WriteFileResponse);
   // RenewCertificate replaces the agent's certificate before it expires.
   rpc RenewCertificate(RenewCertificateRequest) returns (RenewCertificateResponse);
 }
@@ -87,6 +97,9 @@ enum Action {
   ACTION_RESTART = 5;
   ACTION_PULL = 6;
   ACTION_REDEPLOY = 7;
+  // Recreate the services whose configuration differs from what runs, and
+  // only those. Needs the plan that was reviewed.
+  ACTION_APPLY = 8;
 }
 
 // The stack is named as it was listed. The agent finds it again and works out
@@ -97,6 +110,12 @@ message StartJobRequest {
   Action action = 3;
   string service = 4; // optional, for start, stop, restart and pull
   repeated string profiles = 5;
+  // For ACTION_APPLY: the plan the caller reviewed. The agent works the plan
+  // out again and refuses if it is not the same.
+  string plan = 6;
+  // For ACTION_APPLY: the caller has confirmed what the plan warns of, which
+  // for the agent means the variables that are not set.
+  bool confirmed = 7;
 }
 
 message StartJobResponse {
@@ -138,6 +157,81 @@ message LogEvent {
   bytes data = 1;
   // Set on the last event if the logs could not be read to the end.
   string error = 2;
+}
+
+message ListFilesRequest {
+  string project = 1;
+  string dir = 2;
+}
+
+message StackFile {
+  string name = 1;     // relative to the stack's directory
+  string kind = 2;     // compose or env
+  bool editable = 3;   // false outside the stack's directory
+  int64 size = 4;
+}
+
+message ListFilesResponse {
+  repeated StackFile files = 1;
+}
+
+message FileRequest {
+  string project = 1;
+  string dir = 2;
+  string file = 3;
+}
+
+message ReadFileResponse {
+  StackFile file = 1;
+  bytes content = 2;
+  string hash = 3; // of the content, to tell a later save the file has not changed
+}
+
+// For a preview, an empty file means no change. For a write, base_hash is the
+// hash of the content the caller edited; a file that has changed since is not
+// overwritten.
+message WriteFileRequest {
+  string project = 1;
+  string dir = 2;
+  string file = 3;
+  bytes content = 4;
+  string base_hash = 5;
+  repeated string profiles = 6;
+}
+
+message ServicePlan {
+  string name = 1;
+  string change = 2; // unchanged, recreate, create or remove
+  bool drifted = 3;
+  // The services whose namespace this one shares, and whose recreation takes
+  // it along.
+  repeated string because = 4;
+  // Set when the container was made by another version of Compose, whose hash
+  // cannot be compared.
+  string foreign_version = 5;
+  // Set for a service that shares another's namespace: its hash cannot be
+  // compared with the container's.
+  bool linked = 6;
+}
+
+message PreviewFileResponse {
+  string diff = 1;  // unified; empty if nothing changes
+  // Why compose cannot read the files with the change, if so. There is no plan
+  // then, and a write is refused.
+  string error = 2;
+  // Why it could not tell what the files give now, which leaves drift unknown.
+  string current_error = 3;
+  repeated ServicePlan services = 4;
+  repeated string unset = 5;
+  string plan = 6;
+  bool needs_confirmation = 7;
+  string hash = 8; // of the file as it is now
+  string stack_state = 9;
+}
+
+message WriteFileResponse {
+  string hash = 1;
+  string backup = 2; // where the previous content was kept, on the agent's host
 }
 
 message RenewCertificateRequest {

@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"log/slog"
+	"sync"
 	"syscall"
 
 	"google.golang.org/grpc"
@@ -38,6 +39,11 @@ type service struct {
 	compose Compose
 	finder  *stacks.Finder
 	runner  *runner.Runner
+	// writeMu keeps two saves from interleaving their read, copy and rename.
+	writeMu sync.Mutex
+	// version is this host's Compose, once known.
+	versionMu sync.Mutex
+	version   string
 }
 
 // Server returns the agent's gRPC server.

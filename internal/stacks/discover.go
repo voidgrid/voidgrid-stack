@@ -26,6 +26,8 @@ const (
 	labelDir     = "com.docker.compose.project.working_dir"
 	labelFiles   = "com.docker.compose.project.config_files"
 	labelEnvFile = "com.docker.compose.project.environment_file"
+	labelHash    = "com.docker.compose.config-hash"
+	labelVersion = "com.docker.compose.version"
 	labelSablier = "sablier.enable"
 )
 
@@ -171,7 +173,7 @@ func list(label string) []string {
 }
 
 func container(c docker.Container) Container {
-	out := Container{Image: c.Image, State: c.State, Status: c.Status}
+	out := Container{ID: c.ID, Image: c.Image, State: c.State, Status: c.Status, ConfigHash: c.Labels[labelHash], ComposeVersion: c.Labels[labelVersion]}
 	if len(c.Names) > 0 {
 		out.Name = strings.TrimPrefix(c.Names[0], "/")
 	}

@@ -24,6 +24,10 @@ const (
 	Agent_StartJob_FullMethodName         = "/voidgridstack.agent.v1.Agent/StartJob"
 	Agent_WatchJob_FullMethodName         = "/voidgridstack.agent.v1.Agent/WatchJob"
 	Agent_Logs_FullMethodName             = "/voidgridstack.agent.v1.Agent/Logs"
+	Agent_ListFiles_FullMethodName        = "/voidgridstack.agent.v1.Agent/ListFiles"
+	Agent_ReadFile_FullMethodName         = "/voidgridstack.agent.v1.Agent/ReadFile"
+	Agent_PreviewFile_FullMethodName      = "/voidgridstack.agent.v1.Agent/PreviewFile"
+	Agent_WriteFile_FullMethodName        = "/voidgridstack.agent.v1.Agent/WriteFile"
 	Agent_RenewCertificate_FullMethodName = "/voidgridstack.agent.v1.Agent/RenewCertificate"
 )
 
@@ -47,6 +51,16 @@ type AgentClient interface {
 	// Logs streams the logs of a stack's containers, running or stopped. With
 	// follow it carries on until the caller goes away.
 	Logs(ctx context.Context, in *LogsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[LogEvent], error)
+	// ListFiles reports the files a stack's configuration comes from.
+	ListFiles(ctx context.Context, in *ListFilesRequest, opts ...grpc.CallOption) (*ListFilesResponse, error)
+	// ReadFile returns one of them.
+	ReadFile(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (*ReadFileResponse, error)
+	// PreviewFile says what saving new content would change and what applying it
+	// would do to the running stack, without writing anything. With no file it
+	// says what applying the files as they are would do.
+	PreviewFile(ctx context.Context, in *WriteFileRequest, opts ...grpc.CallOption) (*PreviewFileResponse, error)
+	// WriteFile saves new content, keeping a copy of the file as it was.
+	WriteFile(ctx context.Context, in *WriteFileRequest, opts ...grpc.CallOption) (*WriteFileResponse, error)
 	// RenewCertificate replaces the agent's certificate before it expires.
 	RenewCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*RenewCertificateResponse, error)
 }
@@ -127,6 +141,46 @@ func (c *agentClient) Logs(ctx context.Context, in *LogsRequest, opts ...grpc.Ca
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Agent_LogsClient = grpc.ServerStreamingClient[LogEvent]
 
+func (c *agentClient) ListFiles(ctx context.Context, in *ListFilesRequest, opts ...grpc.CallOption) (*ListFilesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListFilesResponse)
+	err := c.cc.Invoke(ctx, Agent_ListFiles_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentClient) ReadFile(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (*ReadFileResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReadFileResponse)
+	err := c.cc.Invoke(ctx, Agent_ReadFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentClient) PreviewFile(ctx context.Context, in *WriteFileRequest, opts ...grpc.CallOption) (*PreviewFileResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PreviewFileResponse)
+	err := c.cc.Invoke(ctx, Agent_PreviewFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentClient) WriteFile(ctx context.Context, in *WriteFileRequest, opts ...grpc.CallOption) (*WriteFileResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WriteFileResponse)
+	err := c.cc.Invoke(ctx, Agent_WriteFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentClient) RenewCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*RenewCertificateResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RenewCertificateResponse)
@@ -157,6 +211,16 @@ type AgentServer interface {
 	// Logs streams the logs of a stack's containers, running or stopped. With
 	// follow it carries on until the caller goes away.
 	Logs(*LogsRequest, grpc.ServerStreamingServer[LogEvent]) error
+	// ListFiles reports the files a stack's configuration comes from.
+	ListFiles(context.Context, *ListFilesRequest) (*ListFilesResponse, error)
+	// ReadFile returns one of them.
+	ReadFile(context.Context, *FileRequest) (*ReadFileResponse, error)
+	// PreviewFile says what saving new content would change and what applying it
+	// would do to the running stack, without writing anything. With no file it
+	// says what applying the files as they are would do.
+	PreviewFile(context.Context, *WriteFileRequest) (*PreviewFileResponse, error)
+	// WriteFile saves new content, keeping a copy of the file as it was.
+	WriteFile(context.Context, *WriteFileRequest) (*WriteFileResponse, error)
 	// RenewCertificate replaces the agent's certificate before it expires.
 	RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error)
 	mustEmbedUnimplementedAgentServer()
@@ -183,6 +247,18 @@ func (UnimplementedAgentServer) WatchJob(*WatchJobRequest, grpc.ServerStreamingS
 }
 func (UnimplementedAgentServer) Logs(*LogsRequest, grpc.ServerStreamingServer[LogEvent]) error {
 	return status.Errorf(codes.Unimplemented, "method Logs not implemented")
+}
+func (UnimplementedAgentServer) ListFiles(context.Context, *ListFilesRequest) (*ListFilesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListFiles not implemented")
+}
+func (UnimplementedAgentServer) ReadFile(context.Context, *FileRequest) (*ReadFileResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReadFile not implemented")
+}
+func (UnimplementedAgentServer) PreviewFile(context.Context, *WriteFileRequest) (*PreviewFileResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PreviewFile not implemented")
+}
+func (UnimplementedAgentServer) WriteFile(context.Context, *WriteFileRequest) (*WriteFileResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method WriteFile not implemented")
 }
 func (UnimplementedAgentServer) RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenewCertificate not implemented")
@@ -284,6 +360,78 @@ func _Agent_Logs_Handler(srv interface{}, stream grpc.ServerStream) error {
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Agent_LogsServer = grpc.ServerStreamingServer[LogEvent]
 
+func _Agent_ListFiles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListFilesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).ListFiles(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_ListFiles_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).ListFiles(ctx, req.(*ListFilesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Agent_ReadFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).ReadFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_ReadFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).ReadFile(ctx, req.(*FileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Agent_PreviewFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(WriteFileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).PreviewFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_PreviewFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).PreviewFile(ctx, req.(*WriteFileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Agent_WriteFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(WriteFileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).WriteFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_WriteFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).WriteFile(ctx, req.(*WriteFileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Agent_RenewCertificate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RenewCertificateRequest)
 	if err := dec(in); err != nil {
@@ -320,6 +468,22 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "StartJob",
 			Handler:    _Agent_StartJob_Handler,
+		},
+		{
+			MethodName: "ListFiles",
+			Handler:    _Agent_ListFiles_Handler,
+		},
+		{
+			MethodName: "ReadFile",
+			Handler:    _Agent_ReadFile_Handler,
+		},
+		{
+			MethodName: "PreviewFile",
+			Handler:    _Agent_PreviewFile_Handler,
+		},
+		{
+			MethodName: "WriteFile",
+			Handler:    _Agent_WriteFile_Handler,
 		},
 		{
 			MethodName: "RenewCertificate",

@@ -37,6 +37,11 @@ var (
 	ErrInvalid = errors.New("invalid request")
 	ErrNoHost  = errors.New("no such host")
 	ErrAgent   = errors.New("the agent could not be reached")
+	// ErrChanged is a request made on what was reviewed, when that is no longer
+	// what is there: a file that changed, or a plan that is not the same.
+	ErrChanged = errors.New("out of date")
+	// ErrConfirm is an apply that has a warning the caller has not confirmed.
+	ErrConfirm = errors.New("confirmation needed")
 )
 
 var protoActions = map[stacks.Action]agentpb.Action{
@@ -47,6 +52,7 @@ var protoActions = map[stacks.Action]agentpb.Action{
 	stacks.ActionRestart:  agentpb.Action_ACTION_RESTART,
 	stacks.ActionPull:     agentpb.Action_ACTION_PULL,
 	stacks.ActionRedeploy: agentpb.Action_ACTION_REDEPLOY,
+	stacks.ActionApply:    agentpb.Action_ACTION_APPLY,
 }
 
 // JobRequest is an action on a stack, named as it was listed.
@@ -57,6 +63,10 @@ type JobRequest struct {
 	Action  stacks.Action
 	Service string
 	Actor   string
+	// Plan and Confirmed are for an apply: what was reviewed, and whether its
+	// warnings were confirmed.
+	Plan      string
+	Confirmed bool
 }
 
 // StartJob has the host's agent run the action, and follows the job until it
@@ -92,12 +102,14 @@ func (f *Fleet) StartJob(ctx context.Context, req JobRequest) (store.Job, error)
 	}()
 	res, err := agentpb.NewAgentClient(conn).StartJob(callCtx, &agentpb.StartJobRequest{
 		Project: req.Project, Dir: req.Dir, Action: action, Service: req.Service,
-		Profiles: profiles[[2]string{req.Dir, req.Project}],
+		Profiles: profiles[[2]string{req.Dir, req.Project}], Plan: req.Plan, Confirmed: req.Confirmed,
 	})
 	switch status.Code(err) {
 	case codes.OK:
 	case codes.Aborted:
 		return store.Job{}, ErrBusy
+	case codes.FailedPrecondition:
+		return store.Job{}, fmt.Errorf("%w: %s", ErrChanged, status.Convert(err).Message())
 	case codes.NotFound:
 		return store.Job{}, ErrNoStack
 	case codes.InvalidArgument:

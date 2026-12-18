@@ -1,0 +1,48 @@
+{{define "content"}}
+{{with .Data}}
+<h2>{{.File}} <span class="hint">{{.Kind}} file of {{.Project}} on {{.Host}}</span></h2>
+<p class="hint"><a href="{{.StackURL}}">the stack</a>. Nothing is written until you review the change and save it. The agent keeps a copy of the file as it was.</p>
+{{with .Review}}
+  {{if .Error}}
+  <div class="alert">Compose cannot read the files with this change, so it cannot be saved: <pre class="output">{{.Error}}</pre></div>
+  {{else if not .Diff}}
+  <div class="notice">There is no difference from the file as it is.</div>
+  {{else}}
+  <h3>Change</h3>
+  <pre class="output diff">{{.Diff}}</pre>
+  {{end}}
+  {{if .CurrentError}}<div class="alert">Compose could not read the files as they are now, so what already differs is unknown: <pre class="output">{{.CurrentError}}</pre></div>{{end}}
+  {{if not .Error}}
+  <h3>Apply</h3>
+  {{if eq .StackState "down"}}<p class="hint">The stack is down, so there is nothing to apply. Saving changes the file; bring the stack up when you are ready.</p>
+  {{else if not .Services}}<p class="hint">No services.</p>
+  {{else}}
+  <div class="card"><table>
+    <tr><th>Service</th><th>What an apply does</th></tr>
+    {{range .Services}}<tr><td>{{.Name}}</td><td>{{if eq .Change "unchanged"}}<span class="hint">stays as it is</span>{{else}}<strong>{{.Change}}</strong>{{end}}{{with .Because}} <span class="hint">because it shares the network, pid or ipc of {{join . ", "}}, which is recreated</span>{{end}}{{if eq .Change "remove"}} <span class="warn">the files no longer define it: its container is removed, its volumes are kept</span>{{end}}{{if .Linked}} <span class="hint">shares the namespace of another service, so it is recreated with that one or by an edit to it</span>{{end}}{{with .Foreign}} <span class="hint">made by Compose {{.}}: whether it differs cannot be told, so only an edit that changes it recreates it</span>{{end}}{{if .Drifted}} <span class="warn">already differed from the files before this change</span>{{end}}</td></tr>{{end}}
+  </table></div>
+  {{end}}
+  {{if .Unset}}<div class="alert">These variables are used but not set; compose fills in blanks: <strong>{{join .Unset ", "}}</strong></div>{{end}}
+  {{end}}
+{{end}}
+<form method="post" action="/stack/edit/review" id="editor">
+  <input type="hidden" name="host" value="{{.HostID}}">
+  <input type="hidden" name="project" value="{{.Project}}">
+  <input type="hidden" name="dir" value="{{.Dir}}">
+  <input type="hidden" name="file" value="{{.File}}">
+  <input type="hidden" name="base_hash" value="{{.Hash}}">
+  <input type="hidden" name="eol" value="{{.EOL}}">
+  <textarea name="content" class="editor" rows="28" spellcheck="false" wrap="off" aria-label="{{.File}}">
+{{.Content}}</textarea>
+  <div class="actions">
+    <button type="submit">Review the change</button>
+    {{with .Review}}{{if and (not .Error) .Diff}}
+    {{if .NeedsConfirmation}}<label class="check"><input type="checkbox" name="confirmed" value="yes"> I have read the warnings above (including any removal) and want to go on</label>{{end}}
+    <input type="hidden" name="plan" value="{{.Plan}}">
+    <button type="submit" class="plain" formaction="/stack/edit/save">Save</button>
+    {{if and (ne .StackState "down") .Changed}}<button type="submit" class="danger" formaction="/stack/edit/save" name="apply" value="1">Save and apply</button>{{end}}
+    {{end}}{{end}}
+  </div>
+</form>
+{{end}}
+{{end}}

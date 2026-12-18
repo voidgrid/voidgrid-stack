@@ -5,9 +5,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math"
+	"slices"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc"
@@ -33,6 +36,7 @@ var actions = map[agentpb.Action]stacks.Action{
 	agentpb.Action_ACTION_RESTART:  stacks.ActionRestart,
 	agentpb.Action_ACTION_PULL:     stacks.ActionPull,
 	agentpb.Action_ACTION_REDEPLOY: stacks.ActionRedeploy,
+	agentpb.Action_ACTION_APPLY:    stacks.ActionApply,
 }
 
 func newID() (string, error) {
@@ -64,13 +68,26 @@ func (s *service) StartJob(ctx context.Context, req *agentpb.StartJobRequest) (*
 	if !found {
 		return nil, status.Error(codes.NotFound, "this agent has no such stack in its stack directories")
 	}
-	args, err := stacks.Args(action, req.GetService(), stack)
+	var args []string
+	var remove []stacks.Container
+	if action == stacks.ActionApply {
+		args, remove, err = s.applyArgs(ctx, stack, req)
+	} else if args, err = stacks.Args(action, req.GetService(), stack); err != nil {
+		err = status.Error(codes.InvalidArgument, err.Error())
+	}
 	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, err.Error())
+		return nil, err
 	}
 	query := stack.Query()
 	id, err := s.runner.Start(stack.Dir+"\x00"+stack.Project, jobTimeout, func(ctx context.Context, out io.Writer) (int, error) {
-		return s.compose.Run(ctx, query, profiles, args, out)
+		// A step that fails ends the job: the next would act on a stack that
+		// is not as the plan left it.
+		if len(args) > 0 {
+			if code, err := s.compose.Run(ctx, query, profiles, args, out); err != nil || code != 0 {
+				return code, err
+			}
+		}
+		return s.removeContainers(ctx, remove, out), nil
 	})
 	var busy *runner.BusyError
 	switch {
@@ -80,7 +97,7 @@ func (s *service) StartJob(ctx context.Context, req *agentpb.StartJobRequest) (*
 		slog.Error("start a job", "err", err)
 		return nil, status.Error(codes.Internal, "could not start the job")
 	}
-	slog.Info("job started", "job", id, "stack", stack.Project, "dir", stack.Dir, "args", args)
+	slog.Info("job started", "job", id, "stack", stack.Project, "dir", stack.Dir, "args", args, "remove", len(remove))
 	return &agentpb.StartJobResponse{JobId: id}, nil
 }
 
@@ -95,4 +112,62 @@ func (s *service) WatchJob(req *agentpb.WatchJobRequest, stream grpc.ServerStrea
 		return status.Error(codes.NotFound, "this agent does not know that job")
 	}
 	return err
+}
+
+// removeContainers removes the containers of services the files no longer
+// define, through the Engine and by ID: compose refuses a service that is not in
+// its files. Volumes are never removed. It returns the job's exit status.
+func (s *service) removeContainers(ctx context.Context, containers []stacks.Container, out io.Writer) int {
+	engine := docker.New(s.host.DockerSocket)
+	for _, c := range containers {
+		if _, err := fmt.Fprintf(out, "removing container %s\n", c.Name); err != nil {
+			return 1
+		}
+		if err := engine.RemoveContainer(ctx, c.ID); err != nil {
+			_, _ = fmt.Fprintf(out, "could not remove %s: %v\n", c.Name, err)
+			return 1
+		}
+	}
+	return 0
+}
+
+// applyArgs works out what an apply does now and checks it is what the caller
+// reviewed: the same services, made from the same configuration. A stack that
+// changed meanwhile, in its files or in what runs, is not applied. It returns
+// the compose arguments that recreate services, and the containers to remove.
+func (s *service) applyArgs(ctx context.Context, st stacks.Stack, req *agentpb.StartJobRequest) ([]string, []stacks.Container, error) {
+	if req.GetService() != "" {
+		return nil, nil, status.Error(codes.InvalidArgument, "an apply is for the whole stack")
+	}
+	if req.GetPlan() == "" {
+		return nil, nil, status.Error(codes.InvalidArgument, "an apply needs the plan that was reviewed")
+	}
+	p := s.compute(ctx, st, req.GetProfiles(), nil)
+	if p.nextErr != nil {
+		return nil, nil, status.Errorf(codes.FailedPrecondition, "compose cannot read the stack's files: %s", shorten(p.nextErr.Error()))
+	}
+	if p.plan.ID != req.GetPlan() {
+		return nil, nil, status.Error(codes.FailedPrecondition, "the stack has changed since the plan was made: review it again")
+	}
+	if len(p.plan.Unset) > 0 && !req.GetConfirmed() {
+		return nil, nil, status.Errorf(codes.InvalidArgument, "these variables are not set, and compose fills in blanks: %s. Confirm to go on", strings.Join(p.plan.Unset, ", "))
+	}
+	gone := p.plan.ToRemove()
+	if len(gone) > 0 && !req.GetConfirmed() {
+		return nil, nil, status.Errorf(codes.InvalidArgument, "the files no longer define %s, and applying removes their containers. Confirm to go on", strings.Join(gone, ", "))
+	}
+	var remove []stacks.Container
+	for _, svc := range st.Service {
+		if slices.Contains(gone, svc.Name) {
+			remove = append(remove, svc.Containers...)
+		}
+	}
+	var args []string
+	if up := p.plan.ToUp(); len(up) > 0 || len(remove) == 0 {
+		var err error
+		if args, err = stacks.ApplyArgs(up); err != nil {
+			return nil, nil, status.Error(codes.InvalidArgument, err.Error())
+		}
+	}
+	return args, remove, nil
 }

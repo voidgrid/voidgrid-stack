@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -53,6 +55,7 @@ func (c *Client) get(ctx context.Context, path string, out any) (err error) {
 
 // Container is what the Engine lists about a container.
 type Container struct {
+	ID     string `json:"Id"`
 	Names  []string
 	Image  string
 	State  string
@@ -74,4 +77,35 @@ func ComposeVersion(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("run docker compose: %w", err)
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// RemoveContainer stops a container and removes it. Its volumes stay: nothing
+// asks the Engine to remove them.
+func (c *Client) RemoveContainer(ctx context.Context, id string) error {
+	if !containerID.MatchString(id) {
+		return fmt.Errorf("not a container ID: %q", id)
+	}
+	// 204 stopped it, 304 it was not running.
+	if err := c.send(ctx, http.MethodPost, "/containers/"+id+"/stop?t=10", http.StatusNoContent, http.StatusNotModified); err != nil {
+		return err
+	}
+	return c.send(ctx, http.MethodDelete, "/containers/"+id, http.StatusNoContent)
+}
+
+var containerID = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
+
+func (c *Client) send(ctx context.Context, method, path string, ok ...int) (err error) {
+	req, err := http.NewRequestWithContext(ctx, method, "http://docker"+path, nil)
+	if err != nil {
+		return err
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("reach Docker on %s: %w", c.socket, err)
+	}
+	defer func() { err = errors.Join(err, res.Body.Close()) }()
+	if !slices.Contains(ok, res.StatusCode) {
+		return fmt.Errorf("docker answered %s to %s", res.Status, method)
+	}
+	return nil
 }

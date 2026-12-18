@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/voidgrid/voidgrid-stack/internal/agent"
+	"github.com/voidgrid/voidgrid-stack/internal/docker"
 	"github.com/voidgrid/voidgrid-stack/internal/enroll"
 	"github.com/voidgrid/voidgrid-stack/internal/pki"
 	"github.com/voidgrid/voidgrid-stack/internal/proto/agentpb"
@@ -29,13 +31,33 @@ import (
 	"github.com/voidgrid/voidgrid-stack/internal/store"
 )
 
+// engineLog records what the agent asked the fake Engine to do, besides reading.
+type engineLog struct {
+	mu    sync.Mutex
+	calls []string
+}
+
+func (l *engineLog) add(call string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.calls = append(l.calls, call)
+}
+
+func (l *engineLog) all() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.calls)
+}
+
 type rig struct {
-	t     *testing.T
-	db    *store.Store
-	fleet *Fleet
-	reg   *registry.Registry
-	agent *agent.Agent
-	host  store.Host
+	engine   *engineLog
+	t        *testing.T
+	agentDir func() string // the agent's data directory
+	db       *store.Store
+	fleet    *Fleet
+	reg      *registry.Registry
+	agent    *agent.Agent
+	host     store.Host
 
 	compose   *fakeCompose
 	ca        *pki.CA
@@ -43,8 +65,9 @@ type rig struct {
 	stopFleet context.CancelFunc
 }
 
-// fakeDocker answers /version on a unix socket, as the Engine does.
-func fakeDocker(t *testing.T) string {
+// fakeDockerAt answers /version on a unix socket, as the Engine does, and lists one running container of the stack "web" made in workdir,
+// from configuration whose hash is h-old.
+func fakeDockerAt(t *testing.T, workdir string, calls *engineLog) string {
 	t.Helper()
 	socket := filepath.Join(t.TempDir(), "d.sock")
 	lis, err := (&net.ListenConfig{}).Listen(context.Background(), "unix", socket)
@@ -52,11 +75,16 @@ func fakeDocker(t *testing.T) string {
 		t.Fatal(err)
 	}
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			calls.add(r.Method + " " + r.URL.Path)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		body := `{"Version":"29.0.0"}`
 		if r.URL.Path == "/containers/json" {
-			body = `[{"Names":["/web-app-1"],"Image":"nginx","State":"running","Status":"Up 1 hour","Labels":{
+			body = `[{"Id":"abc123def4567890","Names":["/web-app-1"],"Image":"nginx","State":"running","Status":"Up 1 hour","Labels":{
 				"com.docker.compose.project":"web","com.docker.compose.service":"app",
-				"com.docker.compose.project.working_dir":"/srv/stacks/web"}}]`
+				"com.docker.compose.config-hash":"h-old","com.docker.compose.version":"5.8.1","com.docker.compose.project.working_dir":"` + workdir + `"}}]`
 		}
 		if _, err := w.Write([]byte(body)); err != nil {
 			t.Error(err)
@@ -79,6 +107,12 @@ func listen(t *testing.T) net.Listener {
 
 // newRig enrolls a real agent, serving, with a server's fleet.
 func newRig(t *testing.T, stackDirs ...string) *rig {
+	t.Helper()
+	return newRigAt(t, "/srv/stacks/web", stackDirs...)
+}
+
+// newRigAt is newRig with the running stack's directory where the test says.
+func newRigAt(t *testing.T, workdir string, stackDirs ...string) *rig {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	dir := t.TempDir()
@@ -103,13 +137,15 @@ func newRig(t *testing.T, stackDirs ...string) *rig {
 	served := make(chan error, 1)
 	go func() { served <- reg.Serve(ctx, registerLis) }()
 
-	a, err := agent.Load(t.TempDir())
+	engine := &engineLog{}
+	agentData := t.TempDir()
+	a, err := agent.Load(agentData)
 	if err != nil {
 		t.Fatal(err)
 	}
 	agentLis := listen(t)
 	compose := &fakeCompose{}
-	grpcServer := a.Server(agent.Host{DockerSocket: fakeDocker(t), StackDirs: stackDirs, Compose: compose})
+	grpcServer := a.Server(agent.Host{DockerSocket: fakeDockerAt(t, workdir, engine), StackDirs: stackDirs, Compose: compose})
 	var r *rig
 	go func() {
 		if err := grpcServer.Serve(agentLis); err != nil {
@@ -138,7 +174,7 @@ func newRig(t *testing.T, stackDirs ...string) *rig {
 		t.Fatal(err)
 	}
 	fleetCtx, stopFleet := context.WithCancel(ctx)
-	r = &rig{t: t, db: db, fleet: New(fleetCtx, db, ca, clientCert), reg: reg, agent: a, compose: compose, ca: ca, client: clientCert, stopFleet: stopFleet}
+	r = &rig{t: t, engine: engine, agentDir: func() string { return agentData }, db: db, fleet: New(fleetCtx, db, ca, clientCert), reg: reg, agent: a, compose: compose, ca: ca, client: clientCert, stopFleet: stopFleet}
 	enrolled := make(chan error, 1)
 	go func() {
 		enrolled <- a.Register(ctx, agent.RegisterConfig{Server: registerLis.Addr().String(), Token: token, ListenPort: 1, PollEvery: 20 * time.Millisecond})
@@ -295,10 +331,66 @@ type fakeCompose struct {
 	profiles [][]string
 	gate     chan struct{} // when set, a run waits for it to close
 	exit     int
+	hashed   []*docker.Replacement
+	drift    bool // the files on disk give another hash than the container's
+	defined  []string
+	uses     map[string][]string
+	version  string
 }
 
 func (f *fakeCompose) Config(context.Context, stacks.Query) ([]byte, error) {
 	return []byte(`{"name":"web","services":{"app":{"image":"nginx"},"db":{"image":"postgres"}}}`), nil
+}
+
+// Hashes gives the hash the container was made from, unless the content put in
+// place of a file says NEW, for another, or BROKEN, for a file compose rejects.
+// A line "${UNSET}" in it is a variable that is not set.
+func (f *fakeCompose) Hashes(_ context.Context, q stacks.Query, _ []string, rep *docker.Replacement) (stacks.Hashes, error) {
+	f.mu.Lock()
+	f.hashed = append(f.hashed, rep)
+	drift := f.drift
+	f.mu.Unlock()
+	h := stacks.Hashes{ByService: map[string]string{"app": "h-old"}}
+	if drift {
+		h.ByService["app"] = "h-disk"
+	}
+	content := ""
+	if rep != nil {
+		content = string(rep.Content)
+	} else if len(q.Files) > 0 {
+		b, _ := os.ReadFile(q.Files[0]) // what is on disk, as compose would read it
+		content = string(b)
+	}
+	switch {
+	case strings.Contains(content, "BROKEN"):
+		return stacks.Hashes{}, errors.New("yaml: line 3: could not find expected ':'")
+	case strings.Contains(content, "NEW"):
+		h.ByService["app"] = "h-new"
+	}
+	if strings.Contains(content, "${UNSET}") {
+		h.Unset = []string{"UNSET"}
+	}
+	return h, nil
+}
+
+// Shape defines the services the test sets, "app" unless it says otherwise.
+func (f *fakeCompose) Shape(context.Context, stacks.Query, *docker.Replacement) (stacks.Shape, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	names := []string{"app"}
+	if f.defined != nil {
+		names = f.defined
+	}
+	return stacks.Shape{Names: names, Uses: f.uses}, nil
+}
+
+func (f *fakeCompose) Version(context.Context) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.version == "" {
+		return "5.8.1", nil
+	}
+	return f.version, nil
 }
 
 func (f *fakeCompose) Run(ctx context.Context, _ stacks.Query, profiles, args []string, out io.Writer) (int, error) {

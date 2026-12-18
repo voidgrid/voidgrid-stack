@@ -92,8 +92,10 @@ func execScope(ctx context.Context) (auth.Principal, error) {
 
 func jobError(err error) error {
 	switch {
-	case errors.Is(err, fleet.ErrBusy):
+	case errors.Is(err, fleet.ErrBusy), errors.Is(err, fleet.ErrChanged):
 		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, fleet.ErrConfirm):
+		return huma.Error428PreconditionRequired(err.Error())
 	case errors.Is(err, fleet.ErrNoStack), errors.Is(err, fleet.ErrNoHost), errors.Is(err, store.ErrNotFound):
 		return huma.Error404NotFound(err.Error())
 	case errors.Is(err, fleet.ErrInvalid):

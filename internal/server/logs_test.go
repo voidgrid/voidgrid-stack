@@ -2,7 +2,10 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -35,5 +38,107 @@ func TestLogsNeedOnlyTheReadScopeAndRefuseBadRequests(t *testing.T) {
 	}
 	if res := a.get("/stack/logs?host=nope&project=p&dir=/d"); res.status != http.StatusNotFound {
 		t.Errorf("the page for a stack that is not there = %d, want 404", res.status)
+	}
+}
+
+// The API's inputs are described by reflection, which skips the fields of an
+// embedded struct of an unexported type: a request that named the host then
+// reached the handler with none.
+func TestEveryFileOperationTakesItsParameters(t *testing.T) {
+	a := newApp(t)
+	a.setup()
+	res := a.get("/api/v1/openapi.json")
+	if res.status != http.StatusOK {
+		t.Fatalf("openapi = %d", res.status)
+	}
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Parameters  []struct{ Name string }
+			RequestBody struct {
+				Content map[string]struct {
+					Schema struct {
+						Ref string `json:"$ref"`
+					}
+				}
+			}
+		}
+		Components struct {
+			Schemas map[string]struct{ Properties map[string]json.RawMessage }
+		}
+	}
+	if err := json.Unmarshal([]byte(res.body), &doc); err != nil {
+		t.Fatal(err)
+	}
+	has := func(names []string, want ...string) bool {
+		for _, w := range want {
+			if !slices.Contains(names, w) {
+				return false
+			}
+		}
+		return true
+	}
+	for _, c := range []struct{ path, method string }{{"/api/v1/stack-files", "get"}, {"/api/v1/stack-file", "get"}, {"/api/v1/logs", "get"}} {
+		var names []string
+		for _, p := range doc.Paths[c.path][c.method].Parameters {
+			names = append(names, p.Name)
+		}
+		if !has(names, "host", "project", "dir") {
+			t.Errorf("%s %s takes %v", c.method, c.path, names)
+		}
+	}
+	for _, c := range []struct {
+		path, method string
+		want         []string
+	}{
+		{"/api/v1/stack-file/preview", "post", []string{"host", "project", "dir", "file", "content"}},
+		{"/api/v1/stack-file", "put", []string{"host", "project", "dir", "file", "content", "base_hash", "apply", "plan", "confirmed"}},
+		{"/api/v1/stack-apply", "post", []string{"host", "project", "dir", "plan", "confirmed"}},
+	} {
+		ref := doc.Paths[c.path][c.method].RequestBody.Content["application/json"].Schema.Ref
+		var names []string
+		for name := range doc.Components.Schemas[strings.TrimPrefix(ref, "#/components/schemas/")].Properties {
+			names = append(names, name)
+		}
+		if !has(names, c.want...) {
+			t.Errorf("%s %s takes %v, want %v", c.method, c.path, names, c.want)
+		}
+	}
+}
+
+func TestFileOperationsAskForTheScopesThatMatter(t *testing.T) {
+	a := newApp(t)
+	a.setup()
+	token := func(scopes ...string) string {
+		secret, _, err := a.service.NewToken(context.Background(), strings.Join(scopes, "-"), scopes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return secret
+	}
+	read, write, exec := token("read"), token("read", "write"), token("read", "write", "exec")
+	call := func(secret, method, path, body string) int {
+		return a.do(newBrowser(t), method, path, strings.NewReader(body),
+			"Authorization", "Bearer "+secret, "Content-Type", "application/json").status
+	}
+	const q = "?host=nope&project=p&dir=/d&file=.env"
+	save := `{"host":"nope","project":"p","dir":"/d","file":".env","content":"A=1","base_hash":"h"}`
+	preview := `{"host":"nope","project":"p","dir":"/d","file":".env","content":"A=1"}`
+	for _, c := range []struct {
+		name, secret, method, path, body string
+		want                             int
+	}{
+		{"list with read", read, "GET", "/api/v1/stack-files" + q, "", 404},
+		{"read a file with read", read, "GET", "/api/v1/stack-file" + q, "", 403},
+		{"read a file with write", write, "GET", "/api/v1/stack-file" + q, "", 404},
+		{"preview with read", read, "POST", "/api/v1/stack-file/preview", preview, 403},
+		{"preview with write", write, "POST", "/api/v1/stack-file/preview", preview, 404},
+		{"save with write", write, "PUT", "/api/v1/stack-file", save, 403},
+		{"save with exec", exec, "PUT", "/api/v1/stack-file", save, 404},
+		{"apply with write", write, "POST", "/api/v1/stack-apply", `{"host":"nope","project":"p","dir":"/d","plan":"x"}`, 403},
+		{"apply with exec", exec, "POST", "/api/v1/stack-apply", `{"host":"nope","project":"p","dir":"/d","plan":"x"}`, 404},
+	} {
+		if got := call(c.secret, c.method, c.path, c.body); got != c.want {
+			t.Errorf("%s = %d, want %d", c.name, got, c.want)
+		}
 	}
 }

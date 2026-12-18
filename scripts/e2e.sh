@@ -16,7 +16,7 @@ cleanup() {
   status=$?
   if [ "$status" -ne 0 ]; then compose logs --no-color 2>/dev/null | tail -30 || true; fi
   compose down --timeout 5 >/dev/null 2>&1 || true
-  (cd "$T/stacks/$PROJECT-web" && docker compose down --timeout 1) >/dev/null 2>&1 || true
+  (cd "$T/stacks/$PROJECT-web" && docker compose down --remove-orphans --timeout 1) >/dev/null 2>&1 || true
   docker rm -f "$PROJECT-wrong" >/dev/null 2>&1 || true
   rm -rf "$T"
 }
@@ -100,6 +100,10 @@ step "stacks are listed: a running one, a down one and a broken one"
 mkdir "$T/stacks/$PROJECT-web" "$T/stacks/off" "$T/stacks/broken"
 cat > "$T/stacks/$PROJECT-web/compose.yaml" <<YAML
 services:
+  side:
+    image: $IMAGE
+    entrypoint: ["sleep", "600"]
+    network_mode: "service:app"
   app:
     image: $IMAGE
     entrypoint: ["sh", "-c", "echo e2e-line-one; echo E2E-Line-Two; sleep 600"]
@@ -203,6 +207,130 @@ logs --data-urlencode download=true -D "$T/headers" >/dev/null
 grep -i "content-disposition: attachment; filename=\"$PROJECT-web.log\"" "$T/headers" >/dev/null || die "the download has no file name"
 curl -sS --fail -b "$T/jar" "$WEB/stack?host=$host&project=$PROJECT-web&dir=$T/stacks/$PROJECT-web" | grep '/stack/logs?' >/dev/null ||
   die "the stack page does not link to its logs"
+
+step "files: list, preview, save and apply with real compose, backups, and scopes"
+WEBDIR="$T/stacks/$PROJECT-web"
+echo "GREETING=hello" > "$WEBDIR/.env"
+files_ok() { api GET "/api/v1/stack-files?host=$host&project=$PROJECT-web&dir=$WEBDIR" | field '",".join(f["name"] for f in d["files"])' | grep -x 'compose.yaml,.env' >/dev/null; }
+wait_for 30 "the stack's files" files_ok
+# change FILE CONTENTFILE [KEY=JSON ...]: the JSON body of a preview or save, the text from a file.
+change() {
+  local file=$1 text=$2
+  shift 2
+  python3 -I - "$host" "$PROJECT-web" "$WEBDIR" "$file" "$text" "$@" <<'PY'
+import json, sys
+host, project, dir_, file, text, *extra = sys.argv[1:]
+body = {"host": host, "project": project, "dir": dir_, "file": file, "content": open(text).read()}
+for kv in extra:
+    k, v = kv.split("=", 1)
+    body[k] = json.loads(v)
+print(json.dumps(body))
+PY
+}
+read_file() { api GET "/api/v1/stack-file?host=$host&project=$PROJECT-web&dir=$WEBDIR&file=$1"; }
+compose_json=$(read_file compose.yaml)
+base=$(field 'd["hash"]' <<<"$compose_json")
+field 'd["content"]' <<<"$compose_json" > "$T/compose.new"
+printf '    environment:\n      GREETING: ${GREETING}\n' >> "$T/compose.new"
+
+# side shares app's network namespace, so recreating app must take it along (--no-deps alone would strand it).
+side_id() { docker inspect -f '{{.Id}}' "$PROJECT-web-side-1"; }
+side_online() { docker exec "$PROJECT-web-side-1" ls /sys/class/net | grep eth0 >/dev/null; }
+side_before=$(side_id)
+pv=$(api POST /api/v1/stack-file/preview "$(change compose.yaml "$T/compose.new")")
+[ "$(field '",".join(s["name"]+":"+s["change"] for s in d["services"])' <<<"$pv")" = "app:recreate,side:recreate" ] || die "preview services: $pv"
+[ "$(field '[s.get("because") for s in d["services"] if s["name"]=="side"][0]' <<<"$pv")" = "['app']" ] || die "side was not planned as following app: $pv"
+grep -F '+      GREETING: ${GREETING}' <<<"$(field 'd["diff"]' <<<"$pv")" >/dev/null || die "the diff lacks the change: $pv"
+[ "$(field 'bool(d["needs_confirmation"] or d.get("error") or d.get("unset"))' <<<"$pv")" = "False" ] || die "a plain edit warned: $pv"
+plan=$(field 'd["plan"]' <<<"$pv")
+
+cp "$T/compose.new" "$T/compose.unset"; sed -i 's/${GREETING}/${E2E_NOT_SET}/' "$T/compose.unset"
+bad=$(api POST /api/v1/stack-file/preview "$(change compose.yaml "$T/compose.unset")")
+[ "$(field 'd["unset"]' <<<"$bad")" = "['E2E_NOT_SET']" ] && [ "$(field 'd["needs_confirmation"]' <<<"$bad")" = True ] || die "an unset variable was not flagged: $bad"
+echo "services: [nonsense" > "$T/compose.broken"
+broken=$(api POST /api/v1/stack-file/preview "$(change compose.yaml "$T/compose.broken")")
+[ -n "$(field 'd["error"]' <<<"$broken")" ] || die "a broken file was not flagged: $broken"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -b "$T/jar" -X PUT -H 'Content-Type: application/json' -d "$(change compose.yaml "$T/compose.broken" "base_hash=\"$base\"")" "$WEB/api/v1/stack-file")
+[ "$code" = 422 ] || die "saving a file compose cannot read gave $code, want 422"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -b "$T/jar" -X PUT -H 'Content-Type: application/json' -d "$(change compose.yaml "$T/compose.new" 'base_hash="stale"' apply=true "plan=\"$plan\"")" "$WEB/api/v1/stack-file")
+[ "$code" = 409 ] || die "a stale hash gave $code, want 409"
+grep GREETING "$WEBDIR/compose.yaml" >/dev/null && die "a refused save changed the file"
+
+saved=$(api PUT /api/v1/stack-file "$(change compose.yaml "$T/compose.new" "base_hash=\"$base\"" apply=true "plan=\"$plan\"")")
+id=$(field 'd["job"]["id"]' <<<"$saved")
+jobs_done() { [ "$(job_status "$id")" != running ]; }
+wait_for 120 "the apply job" jobs_done
+[ "$(job_status "$id")" = succeeded ] || die "the apply ended as $(job_status "$id"): $(api GET "/api/v1/jobs/$id" | field 'd["output"]')"
+grep -F 'GREETING: ${GREETING}' "$WEBDIR/compose.yaml" >/dev/null || die "the file was not saved"
+[ "$(docker exec "$PROJECT-web-app-1" printenv GREETING)" = hello ] || die "the container was not recreated with the change"
+[ "$(side_id)" != "$side_before" ] || die "side was not recreated with app"
+side_online || die "side lost its network when app was recreated"
+state_is running || wait_for 30 "the stack to show running" state_is running
+nothing=$(api POST /api/v1/stack-file/preview "$(change compose.yaml "$WEBDIR/compose.yaml")")
+[ "$(field '[s["change"] for s in d["services"]]' <<<"$nothing")" = "['unchanged', 'unchanged']" ] || die "after the apply the stack still differs from its files (compose's hash and the container's label disagree): $nothing"
+
+copies=$(ls "$T"/agent-data/backups/*/compose.yaml.* 2>/dev/null | wc -l)
+[ "$copies" = 1 ] || die "expected one copy of compose.yaml on the agent, found $copies"
+[ "$(stat -c %a "$T"/agent-data/backups/*/compose.yaml.*)" = 600 ] || die "the copy is readable by others"
+
+echo "GREETING=bye" > "$T/env.new"
+env_json=$(read_file .env)
+[ "$(field 'd["content"]' <<<"$env_json")" = "GREETING=hello" ] || die "the .env was not read: $env_json"
+api PUT /api/v1/stack-file "$(change .env "$T/env.new" "base_hash=$(field '"\""+d["hash"]+"\""' <<<"$env_json")")" >/dev/null
+nofile=$(curl -sS --fail -b "$T/jar" -X POST -H 'Content-Type: application/json' -d "{\"host\":\"$host\",\"project\":\"$PROJECT-web\",\"dir\":\"$WEBDIR\",\"file\":\"\",\"content\":\"\"}" "$WEB/api/v1/stack-file/preview")
+[ "$(field '[(s["change"], s.get("drifted", False)) for s in d["services"]]' <<<"$nofile")" = "[('recreate', True), ('recreate', False)]" ] && [ "$(field 'd["needs_confirmation"]' <<<"$nofile")" = True ] ||
+  die "an .env edited on disk was not seen as drift: $nofile"
+drift_plan=$(field 'd["plan"]' <<<"$nofile")
+code=$(curl -sS -o /dev/null -w '%{http_code}' -b "$T/jar" -X POST -H 'Content-Type: application/json' \
+  -d "{\"host\":\"$host\",\"project\":\"$PROJECT-web\",\"dir\":\"$WEBDIR\",\"plan\":\"$drift_plan\"}" "$WEB/api/v1/stack-apply")
+[ "$code" = 428 ] || die "an apply of drift without confirmation gave $code, want 428"
+applied=$(api POST /api/v1/stack-apply "{\"host\":\"$host\",\"project\":\"$PROJECT-web\",\"dir\":\"$WEBDIR\",\"plan\":\"$drift_plan\",\"confirmed\":true}")
+id=$(field 'd["id"]' <<<"$applied")
+wait_for 120 "the drift apply job" jobs_done
+[ "$(job_status "$id")" = succeeded ] || die "the drift apply ended as $(job_status "$id")"
+[ "$(docker exec "$PROJECT-web-app-1" printenv GREETING)" = bye ] || die "the container did not take the new .env"
+side_online || die "side lost its network when app was recreated again"
+
+# Delete side from the file: the plan removes its container, asks first, and leaves app alone.
+read_file compose.yaml | field 'd["content"]' > "$T/compose.cur"
+python3 -I - "$T/compose.cur" > "$T/compose.noside" <<'PY'
+import re, sys
+print(re.sub(r"  side:\n(    .*\n)+", "", open(sys.argv[1]).read()), end="")
+PY
+grep -q side "$T/compose.noside" && die "the test could not remove side from the file"
+base=$(read_file compose.yaml | field 'd["hash"]')
+app_before=$(docker inspect -f '{{.Id}}' "$PROJECT-web-app-1")
+pv=$(api POST /api/v1/stack-file/preview "$(change compose.yaml "$T/compose.noside")")
+[ "$(field '",".join(s["name"]+":"+s["change"] for s in d["services"])' <<<"$pv")" = "app:unchanged,side:remove" ] || die "removal preview: $pv"
+[ "$(field 'd["needs_confirmation"]' <<<"$pv")" = True ] || die "a removal asked for no confirmation: $pv"
+plan=$(field 'd["plan"]' <<<"$pv")
+code=$(curl -sS -o /dev/null -w '%{http_code}' -b "$T/jar" -X PUT -H 'Content-Type: application/json' -d "$(change compose.yaml "$T/compose.noside" "base_hash=\"$base\"" apply=true "plan=\"$plan\"")" "$WEB/api/v1/stack-file")
+[ "$code" = 428 ] || die "a removal without confirmation gave $code, want 428"
+grep -q side "$WEBDIR/compose.yaml" || die "a removal that was not confirmed still saved the file"
+saved=$(api PUT /api/v1/stack-file "$(change compose.yaml "$T/compose.noside" "base_hash=\"$base\"" apply=true confirmed=true "plan=\"$plan\"")")
+id=$(field 'd["job"]["id"]' <<<"$saved")
+wait_for 120 "the removal job" jobs_done
+[ "$(job_status "$id")" = succeeded ] || die "the removal ended as $(job_status "$id"): $(api GET "/api/v1/jobs/$id" | field 'd["output"]')"
+[ -z "$(docker ps -a --filter "name=^$PROJECT-web-side-1$" -q)" ] || die "side's container is still there"
+[ "$(docker inspect -f '{{.Id}}' "$PROJECT-web-app-1")" = "$app_before" ] || die "app was recreated by a removal"
+
+nos=$(api POST /api/v1/tokens '{"name":"read-write","scopes":["read","write"]}' | field 'd["secret"]')
+code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $nos" -X PUT -H 'Content-Type: application/json' -d "$(change .env "$T/env.new" 'base_hash="x"')" "$WEB/api/v1/stack-file")
+[ "$code" = 403 ] || die "a save without exec gave $code, want 403"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $readonly_token" "$WEB/api/v1/stack-file?host=$host&project=$PROJECT-web&dir=$WEBDIR&file=.env")
+[ "$code" = 403 ] || die "reading a file with a read-only token gave $code, want 403"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $nos" "$WEB/api/v1/stack-file?host=$host&project=$PROJECT-web&dir=$WEBDIR&file=.env")
+[ "$code" = 200 ] || die "reading a file with write scope gave $code, want 200"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -G -b "$T/jar" --data-urlencode "host=$host" --data-urlencode "project=$PROJECT-web" --data-urlencode "dir=$WEBDIR" --data-urlencode "file=../../etc/passwd" "$WEB/api/v1/stack-file")
+[ "$code" = 422 ] || die "a path outside the stack gave $code, want 422"
+
+page=$(curl -sS --fail -G -b "$T/jar" --data-urlencode "host=$host" --data-urlencode "project=$PROJECT-web" --data-urlencode "dir=$WEBDIR" --data-urlencode "file=compose.yaml" "$WEB/stack/edit")
+grep '<textarea name="content"' <<<"$page" >/dev/null && grep 'GREETING' <<<"$page" >/dev/null || die "the editor page is missing"
+reviewed=$(curl -sS --fail -b "$T/jar" --data-urlencode "host=$host" --data-urlencode "project=$PROJECT-web" --data-urlencode "dir=$WEBDIR" \
+  --data-urlencode "file=compose.yaml" --data-urlencode "base_hash=$(field 'd["hash"]' <<<"$(read_file compose.yaml)")" --data-urlencode "eol=lf" \
+  --data-urlencode "content@$T/compose.noside" "$WEB/stack/edit/review")
+grep 'There is no difference' <<<"$reviewed" >/dev/null || die "the review page of an unchanged file: $reviewed"
+curl -sS --fail -b "$T/jar" "$WEB/stack?host=$host&project=$PROJECT-web&dir=$WEBDIR" | grep '/stack/edit?' >/dev/null || die "the stack page does not link to its files"
 
 step "both restart and find each other again"
 before=$(api GET /api/v1/hosts | field 'd["hosts"][0]["last_seen"]')

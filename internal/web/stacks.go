@@ -34,6 +34,7 @@ type stackData struct {
 	Profiles       string
 	LogsURL        string
 	ServiceLogs    map[string]string
+	Files          stackFilesData
 }
 
 func (u *ui) stacks(w http.ResponseWriter, r *http.Request) {
@@ -86,10 +87,9 @@ func (u *ui) find(r *http.Request) (fleet.HostStacks, stacks.Stack, bool, error)
 	if err != nil {
 		return fleet.HostStacks{}, stacks.Stack{}, false, err
 	}
-	q := r.URL.Query()
 	for _, h := range list {
 		for _, s := range h.Stacks {
-			if h.Host.ID == q.Get("host") && s.Project == q.Get("project") && s.Dir == q.Get("dir") {
+			if h.Host.ID == r.FormValue("host") && s.Project == r.FormValue("project") && s.Dir == r.FormValue("dir") {
 				return h, s, true, nil
 			}
 		}
@@ -106,9 +106,14 @@ func (u *ui) stack(w http.ResponseWriter, r *http.Request) {
 	case !ok:
 		http.Error(w, "no such stack", http.StatusNotFound)
 	default:
+		var files stackFilesData
+		if h.Online {
+			files = u.filesFor(r, h.Host.ID, s)
+		}
 		u.render(w, r, http.StatusOK, "stack", page{Title: s.Project, Nav: "stacks", Data: stackData{
 			Host: h, Stack: s, Actions: buttons(h.Host.ID, s), ServiceActions: serviceButtons(h.Host.ID, s), Profiles: strings.Join(s.Profiles, ", "),
 			LogsURL: logsURL(h.Host.ID, s, ""), ServiceLogs: serviceLogs(h.Host.ID, s),
+			Files: files,
 		}})
 	}
 }
