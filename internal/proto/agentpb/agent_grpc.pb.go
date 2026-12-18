@@ -21,6 +21,8 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	Agent_Ping_FullMethodName             = "/voidgridstack.agent.v1.Agent/Ping"
 	Agent_ListStacks_FullMethodName       = "/voidgridstack.agent.v1.Agent/ListStacks"
+	Agent_StartJob_FullMethodName         = "/voidgridstack.agent.v1.Agent/StartJob"
+	Agent_WatchJob_FullMethodName         = "/voidgridstack.agent.v1.Agent/WatchJob"
 	Agent_RenewCertificate_FullMethodName = "/voidgridstack.agent.v1.Agent/RenewCertificate"
 )
 
@@ -35,6 +37,12 @@ type AgentClient interface {
 	Ping(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error)
 	// ListStacks reports the compose projects in the stack directories.
 	ListStacks(ctx context.Context, in *ListStacksRequest, opts ...grpc.CallOption) (*ListStacksResponse, error)
+	// StartJob runs a compose action on a stack in the background. The job
+	// carries on whether or not anyone watches it.
+	StartJob(ctx context.Context, in *StartJobRequest, opts ...grpc.CallOption) (*StartJobResponse, error)
+	// WatchJob streams a job's output from a position, and then its end. A job
+	// that has finished can be watched again.
+	WatchJob(ctx context.Context, in *WatchJobRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[JobEvent], error)
 	// RenewCertificate replaces the agent's certificate before it expires.
 	RenewCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*RenewCertificateResponse, error)
 }
@@ -67,6 +75,35 @@ func (c *agentClient) ListStacks(ctx context.Context, in *ListStacksRequest, opt
 	return out, nil
 }
 
+func (c *agentClient) StartJob(ctx context.Context, in *StartJobRequest, opts ...grpc.CallOption) (*StartJobResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StartJobResponse)
+	err := c.cc.Invoke(ctx, Agent_StartJob_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentClient) WatchJob(ctx context.Context, in *WatchJobRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[JobEvent], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Agent_ServiceDesc.Streams[0], Agent_WatchJob_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WatchJobRequest, JobEvent]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Agent_WatchJobClient = grpc.ServerStreamingClient[JobEvent]
+
 func (c *agentClient) RenewCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*RenewCertificateResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RenewCertificateResponse)
@@ -88,6 +125,12 @@ type AgentServer interface {
 	Ping(context.Context, *PingRequest) (*PingResponse, error)
 	// ListStacks reports the compose projects in the stack directories.
 	ListStacks(context.Context, *ListStacksRequest) (*ListStacksResponse, error)
+	// StartJob runs a compose action on a stack in the background. The job
+	// carries on whether or not anyone watches it.
+	StartJob(context.Context, *StartJobRequest) (*StartJobResponse, error)
+	// WatchJob streams a job's output from a position, and then its end. A job
+	// that has finished can be watched again.
+	WatchJob(*WatchJobRequest, grpc.ServerStreamingServer[JobEvent]) error
 	// RenewCertificate replaces the agent's certificate before it expires.
 	RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error)
 	mustEmbedUnimplementedAgentServer()
@@ -105,6 +148,12 @@ func (UnimplementedAgentServer) Ping(context.Context, *PingRequest) (*PingRespon
 }
 func (UnimplementedAgentServer) ListStacks(context.Context, *ListStacksRequest) (*ListStacksResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListStacks not implemented")
+}
+func (UnimplementedAgentServer) StartJob(context.Context, *StartJobRequest) (*StartJobResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartJob not implemented")
+}
+func (UnimplementedAgentServer) WatchJob(*WatchJobRequest, grpc.ServerStreamingServer[JobEvent]) error {
+	return status.Errorf(codes.Unimplemented, "method WatchJob not implemented")
 }
 func (UnimplementedAgentServer) RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenewCertificate not implemented")
@@ -166,6 +215,35 @@ func _Agent_ListStacks_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Agent_StartJob_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartJobRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).StartJob(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_StartJob_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).StartJob(ctx, req.(*StartJobRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Agent_WatchJob_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(WatchJobRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(AgentServer).WatchJob(m, &grpc.GenericServerStream[WatchJobRequest, JobEvent]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Agent_WatchJobServer = grpc.ServerStreamingServer[JobEvent]
+
 func _Agent_RenewCertificate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RenewCertificateRequest)
 	if err := dec(in); err != nil {
@@ -200,10 +278,20 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Agent_ListStacks_Handler,
 		},
 		{
+			MethodName: "StartJob",
+			Handler:    _Agent_StartJob_Handler,
+		},
+		{
 			MethodName: "RenewCertificate",
 			Handler:    _Agent_RenewCertificate_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "WatchJob",
+			Handler:       _Agent_WatchJob_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "agent.proto",
 }

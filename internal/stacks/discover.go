@@ -116,6 +116,17 @@ func (f *Finder) List(ctx context.Context, containers []docker.Container) []Stac
 	return out
 }
 
+// Find returns the stack the server names by project and directory, if it is
+// there now.
+func (f *Finder) Find(ctx context.Context, containers []docker.Container, project, dir string) (Stack, bool) {
+	for _, s := range f.List(ctx, containers) {
+		if s.Project == project && s.Dir == dir {
+			return s, true
+		}
+	}
+	return Stack{}, false
+}
+
 func (f *Finder) inside(path string) bool {
 	return slices.ContainsFunc(f.dirs, func(d string) bool { return path == d || strings.HasPrefix(path, d+"/") })
 }
@@ -282,7 +293,7 @@ func (f *Finder) run(ctx context.Context, q Query) parsed {
 
 // assemble puts what the files say together with what Docker says.
 func assemble(q Query, p parsed, running map[string][]Container) Stack {
-	s := Stack{Project: cmp.Or(q.Project, p.name, filepath.Base(q.Dir)), Dir: q.Dir, Files: q.Files, Error: p.err, Service: []Service{}}
+	s := Stack{Project: cmp.Or(q.Project, p.name, filepath.Base(q.Dir)), Dir: q.Dir, Files: q.Files, Error: p.err, Service: []Service{}, query: q}
 	inFiles := map[string]bool{}
 	for _, svc := range p.services {
 		inFiles[svc.Name] = true

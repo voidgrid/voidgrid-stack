@@ -4,24 +4,46 @@
 <p class="hint">{{.Stack.Dir}}{{range .Stack.Files}}<br>{{.}}{{end}}</p>
 {{if not .Host.Online}}<p class="bad">The host is offline. This is from {{when .Host.AsOf}}.</p>{{end}}
 {{if .Stack.Error}}<div class="alert">{{.Stack.Error}}</div>{{end}}
+{{if .Host.Online}}
+<div class="actions">
+  {{range .Actions}}{{template "action" .}} {{end}}
+</div>
+{{end}}
 <div class="card">
   <table>
-    <tr><th>Service</th><th>Image</th><th>Container</th><th>State</th><th>Status</th></tr>
+    <tr><th>Service</th><th>Image</th><th>Container</th><th>State</th><th>Status</th><th></th></tr>
     {{range $s := .Stack.Service}}
     {{range $c := $s.Containers}}
     <tr>
       <td>{{$s.Name}}{{if $s.Orphan}} <span class="warn">not in the files</span>{{end}}</td>
       <td>{{$c.Image}}</td><td>{{$c.Name}}</td>
       <td><span class="state-{{$c.Condition}}">{{$c.Condition}}</span></td><td class="hint">{{$c.Status}}</td>
+      <td>{{if $.Data.Host.Online}}{{range index $.Data.ServiceActions $s.Name}}{{template "action" .}} {{end}}{{end}}</td>
     </tr>
     {{else}}
     <tr>
       <td>{{$s.Name}}{{range $s.Profiles}} <span class="hint">profile {{.}}</span>{{end}}</td>
-      <td>{{$s.Image}}</td><td class="hint">none</td><td><span class="state-down">down</span></td><td></td>
+      <td>{{$s.Image}}</td><td class="hint">none</td><td><span class="state-down">down</span></td><td></td><td></td>
     </tr>
     {{end}}
     {{end}}
   </table>
 </div>
+
+<h2>Profiles</h2>
+<form class="row" method="post" action="/stack/profiles">
+  <input type="hidden" name="host" value="{{.Host.Host.ID}}">
+  <input type="hidden" name="project" value="{{.Stack.Project}}">
+  <input type="hidden" name="dir" value="{{.Stack.Dir}}">
+  <input name="profiles" value="{{.Profiles}}" placeholder="none" aria-label="Profiles">
+  <button class="plain" type="submit">Save</button>
+</form>
+<p class="hint">Comma-separated compose profiles to include whenever an action runs on this stack. They are kept on the server, and the stack's files are not touched.</p>
 {{end}}
 {{end}}
+{{define "action"}}<form method="post" action="/jobs">
+  <input type="hidden" name="host" value="{{.Host}}"><input type="hidden" name="project" value="{{.Project}}">
+  <input type="hidden" name="dir" value="{{.Dir}}"><input type="hidden" name="service" value="{{.Service}}">
+  <input type="hidden" name="action" value="{{.Action}}">
+  <button type="submit" class="{{if .Danger}}danger{{else}}plain{{end}}">{{.Label}}</button>
+</form>{{end}}

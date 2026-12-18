@@ -44,7 +44,7 @@ var funcs = template.FuncMap{
 
 var pages = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
-	for _, name := range []string{"hosts", "stacks", "stack", "containers", "setup", "signin", "settings", "tokens", "audit"} {
+	for _, name := range []string{"hosts", "stacks", "stack", "containers", "jobs", "job", "confirm", "error", "setup", "signin", "settings", "tokens", "audit"} {
 		out[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return out
@@ -80,6 +80,10 @@ func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents
 	mux.HandleFunc("GET /stacks", u.stacks)
 	mux.HandleFunc("GET /stack", u.stack)
 	mux.HandleFunc("GET /containers", u.containers)
+	mux.HandleFunc("POST /jobs", u.startJob)
+	mux.HandleFunc("GET /jobs", u.jobs)
+	mux.HandleFunc("GET /jobs/{id}", u.job)
+	mux.HandleFunc("POST /stack/profiles", u.setProfiles)
 	mux.HandleFunc("POST /hosts/join-token", u.newJoinToken)
 	mux.HandleFunc("POST /registrations/{id}/approve", u.approve)
 	mux.HandleFunc("POST /registrations/{id}/reject", u.reject)

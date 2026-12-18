@@ -1,0 +1,12 @@
+{{define "content"}}
+{{with .Data}}
+<h2>{{.Job.Action}}{{if .Job.Service}} {{.Job.Service}}{{end}} {{.Job.Project}} <span class="hint">on {{.Job.HostName}}</span>
+  <span class="job-{{.Job.Status}}">{{.Job.Status}}</span></h2>
+<p class="hint">started {{when .Job.StartedAt}} by {{.Job.Actor}}{{if not .Job.FinishedAt.IsZero}}, ended {{when .Job.FinishedAt}}{{end}}
+  · <a href="{{.Back}}">the stack</a> · <a href="/jobs">all jobs</a></p>
+{{if .Job.Error}}<div class="alert">{{.Job.Error}}</div>{{end}}
+{{if and (eq .Job.Status "failed") (not .Job.Error)}}<div class="alert">It exited with status {{.Job.ExitCode}}.</div>{{end}}
+<pre class="output" id="output" data-job="{{.Job.ID}}" data-next="{{.Next}}" data-status="{{.Job.Status}}">{{.Output}}</pre>
+{{end}}
+{{end}}
+{{define "scripts"}}<script src="/static/job.js" defer></script>{{end}}

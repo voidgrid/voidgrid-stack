@@ -42,8 +42,17 @@ func (f *Fleet) Stacks(ctx context.Context) ([]HostStacks, error) {
 	defer f.mu.Unlock()
 	out := make([]HostStacks, 0, len(hosts))
 	for _, h := range hosts {
+		profiles, err := f.db.StackProfiles(ctx, h.ID)
+		if err != nil {
+			return nil, err
+		}
 		l := f.listed[h.ID]
-		out = append(out, HostStacks{Host: h, Online: Online(h), Stacks: l.stacks, AsOf: l.at, Error: l.err})
+		list := make([]stacks.Stack, len(l.stacks))
+		for i, s := range l.stacks {
+			s.Profiles = profiles[[2]string{s.Dir, s.Project}] // s is a copy
+			list[i] = s
+		}
+		out = append(out, HostStacks{Host: h, Online: Online(h), Stacks: list, AsOf: l.at, Error: l.err})
 	}
 	return out, nil
 }

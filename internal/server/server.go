@@ -45,7 +45,6 @@ func Run(ctx context.Context, cfg config.Server) (err error) {
 	if err != nil {
 		return err
 	}
-	hosts := fleet.New(db, ca, clientCert)
 
 	var listen net.ListenConfig
 	ln, err := listen.Listen(ctx, "tcp", cfg.ListenAddr)
@@ -66,6 +65,8 @@ func Run(ctx context.Context, cfg config.Server) (err error) {
 	// Either port failing stops both.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// Jobs are followed until the server stops, so it shares the context that either port failing ends.
+	hosts := fleet.New(ctx, db, ca, clientCert)
 	registered := make(chan error, 1)
 	go func() {
 		defer cancel()

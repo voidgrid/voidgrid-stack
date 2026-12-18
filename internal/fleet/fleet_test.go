@@ -4,20 +4,28 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/voidgrid/voidgrid-stack/internal/agent"
 	"github.com/voidgrid/voidgrid-stack/internal/enroll"
 	"github.com/voidgrid/voidgrid-stack/internal/pki"
 	"github.com/voidgrid/voidgrid-stack/internal/proto/agentpb"
 	"github.com/voidgrid/voidgrid-stack/internal/registry"
+	"github.com/voidgrid/voidgrid-stack/internal/stacks"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
 )
 
@@ -28,6 +36,11 @@ type rig struct {
 	reg   *registry.Registry
 	agent *agent.Agent
 	host  store.Host
+
+	compose   *fakeCompose
+	ca        *pki.CA
+	client    tls.Certificate
+	stopFleet context.CancelFunc
 }
 
 // fakeDocker answers /version on a unix socket, as the Engine does.
@@ -95,7 +108,9 @@ func newRig(t *testing.T, stackDirs ...string) *rig {
 		t.Fatal(err)
 	}
 	agentLis := listen(t)
-	grpcServer := a.Server(agent.Host{DockerSocket: fakeDocker(t), StackDirs: stackDirs})
+	compose := &fakeCompose{}
+	grpcServer := a.Server(agent.Host{DockerSocket: fakeDocker(t), StackDirs: stackDirs, Compose: compose})
+	var r *rig
 	go func() {
 		if err := grpcServer.Serve(agentLis); err != nil {
 			t.Log(err)
@@ -104,6 +119,8 @@ func newRig(t *testing.T, stackDirs ...string) *rig {
 	t.Cleanup(func() {
 		grpcServer.Stop()
 		cancel()
+		r.stopFleet()
+		r.fleet.Wait()
 		if err := <-served; err != nil {
 			t.Error(err)
 		}
@@ -120,7 +137,8 @@ func newRig(t *testing.T, stackDirs ...string) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &rig{t: t, db: db, fleet: New(db, ca, clientCert), reg: reg, agent: a}
+	fleetCtx, stopFleet := context.WithCancel(ctx)
+	r = &rig{t: t, db: db, fleet: New(fleetCtx, db, ca, clientCert), reg: reg, agent: a, compose: compose, ca: ca, client: clientCert, stopFleet: stopFleet}
 	enrolled := make(chan error, 1)
 	go func() {
 		enrolled <- a.Register(ctx, agent.RegisterConfig{Server: registerLis.Addr().String(), Token: token, ListenPort: 1, PollEvery: 20 * time.Millisecond})
@@ -193,7 +211,7 @@ func TestOnlyTheServerAndTheRecordedAgentAreAccepted(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, certs := range map[string][]tls.Certificate{"a stranger's certificate": {stranger}, "no certificate": nil} {
-		bad := New(r.db, r.fleet.ca, tls.Certificate{})
+		bad := New(context.Background(), r.db, r.fleet.ca, tls.Certificate{})
 		var shown []byte
 		if certs != nil {
 			bad.client = certs[0]
@@ -202,8 +220,15 @@ func TestOnlyTheServerAndTheRecordedAgentAreAccepted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := agentpb.NewAgentClient(conn).Ping(ctx, &agentpb.PingRequest{}); err == nil {
+		client := agentpb.NewAgentClient(conn)
+		if _, err := client.Ping(ctx, &agentpb.PingRequest{}); err == nil {
 			t.Errorf("%s was accepted", name)
+		}
+		// A streaming call is gated as well.
+		if stream, err := client.WatchJob(ctx, &agentpb.WatchJobRequest{JobId: "x"}); err == nil {
+			if _, err := stream.Recv(); err == nil || status.Code(err) == codes.NotFound {
+				t.Errorf("%s was accepted on a streaming call: %v", name, err)
+			}
 		}
 		if err := conn.Close(); err != nil {
 			t.Fatal(err)
@@ -260,5 +285,189 @@ func TestStacksOfAHostAreKeptWhenItGoesAway(t *testing.T) {
 	r.fleet.ListAll(ctx)
 	if list, err = r.fleet.Stacks(ctx); err != nil || list[0].Error == "" || len(list[0].Stacks) != 1 {
 		t.Errorf("after losing the host = %+v, %v", list, err)
+	}
+}
+
+// fakeCompose stands in for docker compose on the agent.
+type fakeCompose struct {
+	mu       sync.Mutex
+	runs     [][]string
+	profiles [][]string
+	gate     chan struct{} // when set, a run waits for it to close
+	exit     int
+}
+
+func (f *fakeCompose) Config(context.Context, stacks.Query) ([]byte, error) {
+	return []byte(`{"name":"web","services":{"app":{"image":"nginx"},"db":{"image":"postgres"}}}`), nil
+}
+
+func (f *fakeCompose) Run(ctx context.Context, _ stacks.Query, profiles, args []string, out io.Writer) (int, error) {
+	f.mu.Lock()
+	f.runs, f.profiles = append(f.runs, args), append(f.profiles, profiles)
+	gate, exit := f.gate, f.exit
+	f.mu.Unlock()
+	if _, err := fmt.Fprintf(out, "running %s\n", strings.Join(args, " ")); err != nil {
+		return -1, err
+	}
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return -1, ctx.Err()
+		}
+	}
+	return exit, nil
+}
+
+func (f *fakeCompose) last() ([]string, []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.runs[len(f.runs)-1], f.profiles[len(f.profiles)-1]
+}
+
+func (r *rig) request(action stacks.Action, service string) JobRequest {
+	return JobRequest{HostID: r.host.ID, Project: "web", Dir: "/srv/stacks/web", Action: action, Service: service, Actor: "tester"}
+}
+
+// ended waits for a job to finish.
+func (r *rig) ended(id string) store.Job {
+	r.t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		j, err := r.db.Job(context.Background(), id)
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		if j.Status != store.JobRunning {
+			return j
+		}
+		if time.Now().After(deadline) {
+			r.t.Fatalf("the job did not end: %+v", j)
+		}
+	}
+}
+
+func TestAJobRunsOnTheAgentAndIsRecorded(t *testing.T) {
+	r := newRig(t, "/srv/stacks")
+	ctx := context.Background()
+	r.fleet.ListAll(ctx)
+	if err := r.db.SetStackProfiles(ctx, r.host.ID, "/srv/stacks/web", "web", []string{"debug"}); err != nil {
+		t.Fatal(err)
+	}
+
+	job, err := r.fleet.StartJob(ctx, r.request(stacks.ActionRestart, "app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := r.ended(job.ID)
+	args, profiles := r.compose.last()
+	if done.Status != store.JobSucceeded || strings.Join(args, " ") != "restart app" || strings.Join(profiles, ",") != "debug" {
+		t.Errorf("job = %+v, args %v, profiles %v", done, args, profiles)
+	}
+	if _, output, _, err := r.fleet.Output(ctx, job.ID, 0); err != nil || output != "running restart app\n" {
+		t.Errorf("output = %q, %v", output, err)
+	}
+	if _, output, next, _ := r.fleet.Output(ctx, job.ID, 8); output != "restart app\n" || next != 20 {
+		t.Errorf("output from 8 = %q, next %d", output, next)
+	}
+
+	r.compose.exit = 3
+	failed, err := r.fleet.StartJob(ctx, r.request(stacks.ActionRedeploy, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j := r.ended(failed.ID); j.Status != store.JobFailed || j.ExitCode != 3 {
+		t.Errorf("a failing job = %+v", j)
+	}
+	if args, _ := r.compose.last(); strings.Join(args, " ") != "up -d --force-recreate" {
+		t.Errorf("redeploy ran %v", args)
+	}
+}
+
+func TestOnlyWhatTheStackHasCanBeAskedFor(t *testing.T) {
+	r := newRig(t, "/srv/stacks")
+	ctx := context.Background()
+	for name, req := range map[string]JobRequest{
+		"a service that is not there": r.request(stacks.ActionStop, "nope"),
+		"a flag for a service":        r.request(stacks.ActionStop, "--all"),
+		"a service for down":          r.request(stacks.ActionDown, "app"),
+		"an unknown action":           r.request("rm -rf", ""),
+	} {
+		if _, err := r.fleet.StartJob(ctx, req); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s = %v", name, err)
+		}
+	}
+	other := r.request(stacks.ActionUp, "")
+	other.Dir = "/etc"
+	if _, err := r.fleet.StartJob(ctx, other); !errors.Is(err, ErrNoStack) {
+		t.Errorf("a directory outside the stacks = %v", err)
+	}
+	other = r.request(stacks.ActionUp, "")
+	other.HostID = "nope"
+	if _, err := r.fleet.StartJob(ctx, other); !errors.Is(err, ErrNoHost) {
+		t.Errorf("an unknown host = %v", err)
+	}
+	if len(r.compose.runs) != 0 {
+		t.Errorf("compose ran: %v", r.compose.runs)
+	}
+}
+
+func TestOneJobAtATimePerStack(t *testing.T) {
+	r := newRig(t, "/srv/stacks")
+	ctx := context.Background()
+	r.compose.gate = make(chan struct{})
+	first, err := r.fleet.StartJob(ctx, r.request(stacks.ActionUp, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.fleet.StartJob(ctx, r.request(stacks.ActionStop, "")); !errors.Is(err, ErrBusy) {
+		t.Errorf("a second job = %v", err)
+	}
+
+	// Its output can be read while it runs.
+	var live string
+	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(live, "running up -d"); time.Sleep(20 * time.Millisecond) {
+		if _, live, _, err = r.fleet.Output(ctx, first.ID, 0); err != nil || time.Now().After(deadline) {
+			t.Fatalf("live output = %q, %v", live, err)
+		}
+	}
+	close(r.compose.gate)
+	if j := r.ended(first.ID); j.Status != store.JobSucceeded {
+		t.Errorf("job = %+v", j)
+	}
+}
+
+func TestAJobSurvivesTheServerRestarting(t *testing.T) {
+	r := newRig(t, "/srv/stacks")
+	ctx := context.Background()
+	r.compose.gate = make(chan struct{})
+	job, err := r.fleet.StartJob(ctx, r.request(stacks.ActionPull, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.stopFleet() // the server goes away mid-job
+	r.fleet.Wait()
+	if j, err := r.db.Job(ctx, job.ID); err != nil || j.Status != store.JobRunning {
+		t.Fatalf("after stopping: %+v, %v", j, err)
+	}
+
+	close(r.compose.gate) // the agent finishes it meanwhile
+	restarted, stop := context.WithCancel(ctx)
+	defer stop()
+	r.fleet = New(restarted, r.db, r.ca, r.client)
+	r.stopFleet = stop
+	r.fleet.resume(restarted)
+	done := r.ended(job.ID)
+	if _, output, _, _ := r.fleet.Output(ctx, job.ID, 0); done.Status != store.JobSucceeded || output != "running pull\n" {
+		t.Errorf("after the restart: %+v, output %q", done, output)
+	}
+
+	// A job its agent has forgotten is written off, not followed forever.
+	lost := store.Job{ID: "lost1", HostID: r.host.ID, HostName: "alpha", Project: "web", Dir: "/srv/stacks/web", Action: "up", Actor: "t", AgentJob: "unknown"}
+	if err := r.db.AddJob(ctx, lost); err != nil {
+		t.Fatal(err)
+	}
+	r.fleet.resume(restarted)
+	if j := r.ended("lost1"); j.Status != store.JobLost || j.Error == "" {
+		t.Errorf("a forgotten job = %+v", j)
 	}
 }

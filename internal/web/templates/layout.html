@@ -15,6 +15,7 @@
     <a href="/"{{if eq .Nav "hosts"}} class="on"{{end}}>Hosts</a>
     <a href="/stacks"{{if eq .Nav "stacks"}} class="on"{{end}}>Stacks</a>
     <a href="/containers"{{if eq .Nav "containers"}} class="on"{{end}}>Containers</a>
+    <a href="/jobs"{{if eq .Nav "jobs"}} class="on"{{end}}>Jobs</a>
     <a href="/tokens"{{if eq .Nav "tokens"}} class="on"{{end}}>API tokens</a>
     <a href="/audit"{{if eq .Nav "audit"}} class="on"{{end}}>Audit</a>
     <a href="/settings"{{if eq .Nav "settings"}} class="on"{{end}}>Settings</a>
@@ -31,6 +32,7 @@
 {{if .Error}}<div class="alert">{{.Error}}</div>{{end}}
 {{template "content" .}}
 </main>
+{{block "scripts" .}}{{end}}
 </body>
 </html>
 {{end}}

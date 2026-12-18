@@ -1,0 +1,19 @@
+{{define "content"}}
+<h2>Jobs</h2>
+<div class="card">
+  {{if .Data.Jobs}}
+  <table>
+    <tr><th>Started</th><th>Action</th><th>Stack</th><th>Host</th><th>Status</th><th>By</th></tr>
+    {{range .Data.Jobs}}
+    <tr>
+      <td><a href="/jobs/{{.ID}}">{{when .StartedAt}}</a></td>
+      <td>{{.Action}}{{if .Service}} {{.Service}}{{end}}</td>
+      <td>{{.Project}}</td><td>{{.HostName}}</td>
+      <td><span class="job-{{.Status}}">{{.Status}}</span></td>
+      <td class="hint">{{.Actor}}</td>
+    </tr>
+    {{end}}
+  </table>
+  {{else}}<p class="empty">No jobs yet.</p>{{end}}
+</div>
+{{end}}

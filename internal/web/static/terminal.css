@@ -68,3 +68,10 @@ summary { cursor: pointer; }
 .state-partial, .state-starting, .state-restarting, .state-paused { color: var(--warn); }
 .state-unhealthy, .state-exited, .state-dead { color: var(--bad); }
 .state-idle, .state-stopped, .state-down, .state-created { color: var(--muted); }
+pre.output { background: var(--card); border: 1px solid var(--line); padding: 12px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; min-height: 4em; }
+.job-succeeded { color: var(--accent); }
+.job-failed, .job-lost { color: var(--bad); }
+.job-running { color: var(--warn); }
+.actions { margin: 12px 0; }
+.actions form, td form { display: inline; }
+a.button { display: inline-block; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--radius); }

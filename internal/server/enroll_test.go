@@ -166,3 +166,39 @@ func TestAPITokensCannotEnroll(t *testing.T) {
 		}
 	}
 }
+
+func TestActionsNeedTheExecScope(t *testing.T) {
+	a := newApp(t)
+	a.setup()
+	body := `{"host":"nope","project":"p","dir":"/d","action":"up"}`
+	post := func(secret string) response {
+		return a.do(newBrowser(t), http.MethodPost, "/api/v1/jobs", strings.NewReader(body),
+			"Authorization", "Bearer "+secret, "Content-Type", "application/json")
+	}
+	noExec, _, err := a.service.NewToken(context.Background(), "no-exec", []string{"read", "write"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := post(noExec); res.status != http.StatusForbidden {
+		t.Errorf("a token without exec = %d, want 403", res.status)
+	}
+	withExec, _, err := a.service.NewToken(context.Background(), "exec", []string{"read", "write", "exec"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := post(withExec); res.status != http.StatusNotFound {
+		t.Errorf("a token with exec, for a host that is not there = %d, want 404", res.status)
+	}
+	put := a.do(newBrowser(t), http.MethodPut, "/api/v1/stack-profiles",
+		strings.NewReader(`{"host":"x","project":"p","dir":"/d","profiles":["a"]}`),
+		"Authorization", "Bearer "+noExec, "Content-Type", "application/json")
+	if put.status != http.StatusForbidden {
+		t.Errorf("profiles without exec = %d, want 403", put.status)
+	}
+	if res := a.post("/jobs", map[string][]string{"host": {"x"}, "project": {"p"}, "dir": {"/d"}, "action": {"up"}}); res.status != http.StatusNotFound {
+		t.Errorf("a job for a stack that is not there = %d, want 404", res.status)
+	}
+	if res := a.get("/api/v1/jobs"); res.status != http.StatusOK || !strings.Contains(res.body, `"jobs":[]`) {
+		t.Errorf("jobs = %d %s", res.status, res.body)
+	}
+}

@@ -53,7 +53,7 @@ func newApp(t *testing.T) *app {
 		t.Fatal(err)
 	}
 	agents := registry.New(db, cert, ca)
-	hosts := fleet.New(db, ca, tls.Certificate{})
+	hosts := fleet.New(context.Background(), db, ca, tls.Certificate{})
 	srv := httptest.NewServer(handler(service, db, agents, hosts))
 	t.Cleanup(srv.Close)
 	return &app{t: t, db: db, service: service, agents: agents, url: srv.URL, client: newBrowser(t)}
@@ -121,9 +121,9 @@ func (a *app) setup() []string {
 	return codes
 }
 
-var closedPages = []string{"/", "/stacks", "/stack", "/containers", "/tokens", "/audit", "/settings", "/nope", "/api", "/static"}
+var closedPages = []string{"/", "/stacks", "/stack", "/containers", "/jobs", "/jobs/x", "/tokens", "/audit", "/settings", "/nope", "/api", "/static"}
 
-var closedAPI = []string{"/api/v1/stacks", "/api/v1/me", "/api/v1/tokens", "/api/v1/audit", "/api/v1/openapi.json", "/api/v1/schemas/meOutputBody.json", "/api/nope"}
+var closedAPI = []string{"/api/v1/stacks", "/api/v1/jobs", "/api/v1/jobs/x", "/api/v1/me", "/api/v1/tokens", "/api/v1/audit", "/api/v1/openapi.json", "/api/v1/schemas/meOutputBody.json", "/api/nope"}
 
 func TestEverythingIsClosedUntilSignedIn(t *testing.T) {
 	a := newApp(t)

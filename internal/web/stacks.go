@@ -27,8 +27,11 @@ type containersData struct {
 }
 
 type stackData struct {
-	Host  fleet.HostStacks
-	Stack stacks.Stack
+	Host           fleet.HostStacks
+	Stack          stacks.Stack
+	Actions        []button
+	ServiceActions map[string][]button
+	Profiles       string
 }
 
 func (u *ui) stacks(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +89,9 @@ func (u *ui) stack(w http.ResponseWriter, r *http.Request) {
 	for _, h := range list {
 		for _, s := range h.Stacks {
 			if h.Host.ID == q.Get("host") && s.Project == q.Get("project") && s.Dir == q.Get("dir") {
-				u.render(w, r, http.StatusOK, "stack", page{Title: s.Project, Nav: "stacks", Data: stackData{Host: h, Stack: s}})
+				u.render(w, r, http.StatusOK, "stack", page{Title: s.Project, Nav: "stacks", Data: stackData{
+					Host: h, Stack: s, Actions: buttons(h.Host.ID, s), ServiceActions: serviceButtons(h.Host.ID, s), Profiles: strings.Join(s.Profiles, ", "),
+				}})
 				return
 			}
 		}

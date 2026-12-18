@@ -13,11 +13,8 @@ import (
 )
 
 // newFinder reads compose files with the host's compose.
-func newFinder(host Host) *stacks.Finder {
-	client := docker.New(host.DockerSocket)
-	return stacks.NewFinder(host.StackDirs, func(ctx context.Context, q stacks.Query) ([]byte, error) {
-		return client.ComposeConfig(ctx, q.Dir, q.Project, q.Files, q.EnvFile)
-	})
+func newFinder(host Host, compose Compose) *stacks.Finder {
+	return stacks.NewFinder(host.StackDirs, compose.Config)
 }
 
 // ListStacks implements the Agent service.

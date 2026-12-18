@@ -16,7 +16,7 @@ cleanup() {
   status=$?
   if [ "$status" -ne 0 ]; then compose logs --no-color 2>/dev/null | tail -30 || true; fi
   compose down --timeout 5 >/dev/null 2>&1 || true
-  docker compose -p "$PROJECT-web" --project-directory "$T/stacks/web" -f "$T/stacks/web/compose.yaml" down --timeout 1 >/dev/null 2>&1 || true
+  (cd "$T/stacks/$PROJECT-web" && docker compose down --timeout 1) >/dev/null 2>&1 || true
   docker rm -f "$PROJECT-wrong" >/dev/null 2>&1 || true
   rm -rf "$T"
 }
@@ -96,8 +96,9 @@ api GET /api/v1/hosts | field 'd["hosts"][0]["report"]["docker_version"] and d["
   die "the stack directory is not readable and writable"
 
 step "stacks are listed: a running one, a down one and a broken one"
-mkdir "$T/stacks/web" "$T/stacks/off" "$T/stacks/broken"
-cat > "$T/stacks/web/compose.yaml" <<YAML
+# Its project is named after its directory, as compose does without -p.
+mkdir "$T/stacks/$PROJECT-web" "$T/stacks/off" "$T/stacks/broken"
+cat > "$T/stacks/$PROJECT-web/compose.yaml" <<YAML
 services:
   app:
     image: $IMAGE
@@ -115,18 +116,61 @@ services:
       SECRET: e2e-secret-value
 YAML
 echo "services: [nonsense" > "$T/stacks/broken/compose.yaml"
-docker compose -p "$PROJECT-web" --project-directory "$T/stacks/web" -f "$T/stacks/web/compose.yaml" up -d --wait >/dev/null 2>&1 ||
+(cd "$T/stacks/$PROJECT-web" && docker compose up -d --wait) >/dev/null 2>&1 ||
   die "could not start the test stack"
 states() {
   api GET /api/v1/stacks | field '" ".join(sorted(s["dir"].rsplit("/",1)[1]+":"+s["state"]+(":error" if s.get("error") else "") for s in d["hosts"][0]["stacks"]))'
 }
-listed() { [ "$(states)" = "broken:down:error off:down web:running" ]; }
+listed() { [ "$(states)" = "broken:down:error off:down $PROJECT-web:running" ]; }
 wait_for 60 "the three stacks (last: $(states))" listed
 all=$(api GET /api/v1/stacks)
 grep '"example/clean"' <<<"$all" >/dev/null || die "the agent's environment reached a stack"
 if grep e2e-secret-value <<<"$all" >/dev/null; then die "an environment value left the host"; fi
 curl -sS --fail -b "$T/jar" "$WEB/stacks" | grep "$PROJECT-web" >/dev/null || die "the Stacks page lacks the stack"
 curl -sS --fail -b "$T/jar" "$WEB/containers?q=healthy" | grep "$PROJECT-web-app-1" >/dev/null || die "the Containers page lacks the container"
+
+step "actions on the stack: stop, start, restart a service, redeploy, down, up"
+stack_json() { printf '{"host":"%s","project":"%s-web","dir":"%s/stacks/%s-web","action":"%s"%s}' "$host" "$PROJECT" "$T" "$PROJECT" "$1" "${2:+,\"service\":\"$2\"}"; }
+job_status() { api GET "/api/v1/jobs/$1" | field 'd["job"]["status"]'; }
+stack_state() { api GET /api/v1/stacks | field '[s["state"] for s in d["hosts"][0]["stacks"] if s["dir"].endswith("-web")][0]'; }
+# run ACTION [SERVICE]: starts the job, waits for it, and for the stack list to catch up.
+run() {
+  local id
+  id=$(api POST /api/v1/jobs "$(stack_json "$@")" | field 'd["id"]')
+  jobs_ended() { [ "$(job_status "$id")" != running ]; }
+  wait_for 120 "the $1 job" jobs_ended
+  [ "$(job_status "$id")" = succeeded ] || die "the $1 job ended as $(job_status "$id"): $(api GET "/api/v1/jobs/$id" | field 'd["output"]')"
+  JOB=$id
+}
+state_is() { [ "$(stack_state)" = "$1" ]; }
+run stop;      wait_for 30 "the stack to show stopped" state_is stopped
+run start;     wait_for 30 "the stack to show running" state_is running
+run restart app
+run redeploy &
+redeploying=$!
+sleep 2
+busy=$(curl -sS -o /dev/null -w '%{http_code}' -b "$T/jar" -X POST -H 'Content-Type: application/json' -d "$(stack_json stop)" "$WEB/api/v1/jobs")
+wait "$redeploying" || die "the redeploy failed"
+[ "$busy" = 409 ] || die "a second job on a busy stack gave $busy, want 409"
+api GET "/api/v1/jobs/$JOB" | field 'd["output"]' | grep -i container >/dev/null || die "the job printed nothing from compose"
+run down;      wait_for 30 "the stack to show down" state_is down
+run up;        wait_for 30 "the stack to show running" state_is running
+api GET /api/v1/jobs | field 'len(d["jobs"])' | grep -x '[6-9]' >/dev/null || die "the jobs are not listed"
+
+step "the pages ask first, and a token without exec is refused"
+form() { curl -sS -b "$T/jar" -o "$T/out" -w '%{http_code}' --data-urlencode "host=$host" --data-urlencode "project=$PROJECT-web" \
+  --data-urlencode "dir=$T/stacks/$PROJECT-web" --data-urlencode "action=$1" "${@:2}" "$WEB/jobs"; }
+[ "$(form down)" = 200 ] || die "down did not show a page"
+grep 'removes the containers' "$T/out" >/dev/null || die "down did not ask for confirmation"
+state_is running || die "down ran without confirmation"
+[ "$(form restart)" = 303 ] || die "restart should run at once"
+sleep 1
+nox=$(api POST /api/v1/tokens '{"name":"no-exec","scopes":["read","write"]}' | field 'd["secret"]')
+code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $nox" -X POST -H 'Content-Type: application/json' -d "$(stack_json stop)" "$WEB/api/v1/jobs")
+[ "$code" = 403 ] || die "a token without exec gave $code, want 403"
+settled() { ! api GET /api/v1/jobs | field 'any(j["status"]=="running" for j in d["jobs"])' | grep True >/dev/null; }
+wait_for 60 "the restart to end" settled
+curl -sS --fail -b "$T/jar" "$WEB/jobs" | grep 'restart' >/dev/null || die "the Jobs page lacks the job"
 
 step "both restart and find each other again"
 before=$(api GET /api/v1/hosts | field 'd["hosts"][0]["last_seen"]')

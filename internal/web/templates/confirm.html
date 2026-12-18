@@ -1,0 +1,18 @@
+{{define "content"}}
+{{with .Data}}
+<h2>{{.Label}} {{.Project}}{{if .Service}} / {{.Service}}{{end}} on {{.HostName}}?</h2>
+<div class="card form">
+  <p>{{.Warning}}</p>
+  <form method="post" action="/jobs" class="row">
+    <input type="hidden" name="host" value="{{.Host}}">
+    <input type="hidden" name="project" value="{{.Project}}">
+    <input type="hidden" name="dir" value="{{.Dir}}">
+    <input type="hidden" name="service" value="{{.Service}}">
+    <input type="hidden" name="action" value="{{.Action}}">
+    <input type="hidden" name="confirmed" value="yes">
+    <button type="submit"{{if .Danger}} class="danger"{{end}}>{{.Label}}</button>
+    <a class="button" href="/stack?host={{.Host}}&project={{.Project}}&dir={{.Dir}}">Cancel</a>
+  </form>
+</div>
+{{end}}
+{{end}}

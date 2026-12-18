@@ -11,6 +11,12 @@ service Agent {
   rpc Ping(PingRequest) returns (PingResponse);
   // ListStacks reports the compose projects in the stack directories.
   rpc ListStacks(ListStacksRequest) returns (ListStacksResponse);
+  // StartJob runs a compose action on a stack in the background. The job
+  // carries on whether or not anyone watches it.
+  rpc StartJob(StartJobRequest) returns (StartJobResponse);
+  // WatchJob streams a job's output from a position, and then its end. A job
+  // that has finished can be watched again.
+  rpc WatchJob(WatchJobRequest) returns (stream JobEvent);
   // RenewCertificate replaces the agent's certificate before it expires.
   rpc RenewCertificate(RenewCertificateRequest) returns (RenewCertificateResponse);
 }
@@ -67,6 +73,46 @@ message Container {
   int32 exit_code = 5;
   string status = 6;
   bool idle = 7;
+}
+
+enum Action {
+  ACTION_UNSPECIFIED = 0;
+  ACTION_UP = 1;
+  ACTION_DOWN = 2;
+  ACTION_STOP = 3;
+  ACTION_START = 4;
+  ACTION_RESTART = 5;
+  ACTION_PULL = 6;
+  ACTION_REDEPLOY = 7;
+}
+
+// The stack is named as it was listed. The agent finds it again and works out
+// the files and project itself; no path from the server is ever run.
+message StartJobRequest {
+  string project = 1;
+  string dir = 2;
+  Action action = 3;
+  string service = 4; // optional, for start, stop, restart and pull
+  repeated string profiles = 5;
+}
+
+message StartJobResponse {
+  string job_id = 1;
+}
+
+message WatchJobRequest {
+  string job_id = 1;
+  int64 from_offset = 2;
+}
+
+message JobEvent {
+  // Output, at its position from the start of the job's output.
+  int64 offset = 1;
+  bytes data = 2;
+  // Set on the last event.
+  bool done = 3;
+  int32 exit_code = 4;
+  string error = 5; // set if the job could not run, or was cut off
 }
 
 message RenewCertificateRequest {

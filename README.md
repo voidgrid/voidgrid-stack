@@ -3,8 +3,10 @@
 A Docker Compose stack manager for one person's homelab, across several hosts. The compose files on disk say what
 exists and Docker says what state it is in.
 
-**It only looks so far; nothing can be changed.** Hosts can be enrolled, and it lists every stack on each, running
-or down, with its services, containers, state and health.
+**It can look and run actions, not edit.** Hosts can be enrolled, and it lists every stack on each, running or down,
+with its services, containers, state and health. You can bring a stack up or down, stop, start, restart, pull and
+redeploy it, or start, stop and restart one service, with live output. It cannot yet show logs, edit files or update
+images.
 
 I wrote this using Claude. I am not a Go developer and I have not read all of it. It is a one person plus AI
 project built for my own homelab, so you probably shouldn't use it. If you do anyway, read the code before
@@ -59,6 +61,20 @@ own `.env`. Only service names, images and profiles leave the host, not environm
 every 15 seconds.
 
 A container with `sablier.enable=true` that has exited shows as idle.
+
+## Actions
+
+Each action runs `docker compose` on the stack's own files, on the agent, which names the files and project itself:
+the server only says which listed stack and which action. A job belongs to the agent. It carries on if the server or
+your browser goes away, and the server finds it again when it comes back. If the agent itself restarts, its jobs end
+with it, and the server marks them lost.
+
+- One job at a time for each stack. A second is refused.
+- Down, redeploy, and up on a stack that is already running ask first. The others run at once.
+- A job is cut off after 30 minutes. About the last 1 MiB of its output is kept on the agent, and 256 KiB on the server,
+  which keeps the last 200 jobs.
+- Through the API an action needs a token with the `exec` scope as well as `write`.
+- Profiles set on a stack's page are kept on the server and passed to every action on that stack.
 
 ## Signing in
 

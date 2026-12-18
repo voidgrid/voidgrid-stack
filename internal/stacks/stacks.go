@@ -14,7 +14,15 @@ type Stack struct {
 	Files   []string  `json:"files,omitempty"` // as its containers record them; empty when down
 	Error   string    `json:"error,omitempty"` // why the files could not be parsed
 	Service []Service `json:"services"`
+	// Profiles are the compose profiles chosen for it on the server.
+	Profiles []string `json:"profiles,omitempty"`
+
+	query Query // how to run compose for it
 }
+
+// Query is how to run compose for the stack: what the agent found, not what a
+// caller says.
+func (s Stack) Query() Query { return s.query }
 
 // Service is a service in the files, or one only its containers know of.
 type Service struct {

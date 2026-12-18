@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 
+	"github.com/voidgrid/voidgrid-stack/internal/outbuf"
 	"github.com/voidgrid/voidgrid-stack/internal/pki"
 	"github.com/voidgrid/voidgrid-stack/internal/proto/agentpb"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
@@ -70,22 +71,36 @@ type Fleet struct {
 	// renewBefore is how long before expiry an agent's certificate is replaced.
 	renewBefore time.Duration
 
+	base context.Context // for work that outlives a request: following jobs
+	wg   sync.WaitGroup
+
 	mu     sync.Mutex
-	listed map[string]listed // by host ID; never stored, the hosts hold the truth
+	listed map[string]listed         // by host ID; never stored, the hosts hold the truth
+	live   map[string]*outbuf.Buffer // output of jobs being followed, by job ID
 }
 
-// New returns a Fleet that dials with client, a certificate issued by ca.
-func New(db *store.Store, ca *pki.CA, client tls.Certificate) *Fleet {
-	return &Fleet{db: db, ca: ca, client: client, renewBefore: pki.AgentRenewBefore, listed: map[string]listed{}}
+// New returns a Fleet that dials with client, a certificate issued by ca. Jobs
+// are followed until base ends.
+func New(base context.Context, db *store.Store, ca *pki.CA, client tls.Certificate) *Fleet {
+	return &Fleet{
+		db: db, ca: ca, client: client, renewBefore: pki.AgentRenewBefore, base: base,
+		listed: map[string]listed{}, live: map[string]*outbuf.Buffer{},
+	}
 }
+
+// Wait returns when the jobs being followed have stopped, which they do when
+// the context given to New ends.
+func (f *Fleet) Wait() { f.wg.Wait() }
 
 // Run checks every host and lists its stacks now and then until ctx ends. The
 // two run apart, so a host slow to parse its files still shows as online.
 func (f *Fleet) Run(ctx context.Context) {
+	f.resume(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() { repeat(ctx, f.CheckAll) })
 	wg.Go(func() { repeat(ctx, f.ListAll) })
 	wg.Wait()
+	f.Wait()
 }
 
 func repeat(ctx context.Context, do func(context.Context)) {

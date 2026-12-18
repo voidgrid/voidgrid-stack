@@ -18,6 +18,7 @@ import (
 	"github.com/voidgrid/voidgrid-stack/internal/docker"
 	"github.com/voidgrid/voidgrid-stack/internal/pki"
 	"github.com/voidgrid/voidgrid-stack/internal/proto/agentpb"
+	"github.com/voidgrid/voidgrid-stack/internal/runner"
 	"github.com/voidgrid/voidgrid-stack/internal/stacks"
 	"github.com/voidgrid/voidgrid-stack/internal/version"
 )
@@ -26,19 +27,28 @@ import (
 type Host struct {
 	DockerSocket string
 	StackDirs    []string
+	// Compose runs docker compose. Nil means the docker command on this host.
+	Compose Compose
 }
 
 type service struct {
 	agentpb.UnimplementedAgentServer
-	agent  *Agent
-	host   Host
-	finder *stacks.Finder
+	agent   *Agent
+	host    Host
+	compose Compose
+	finder  *stacks.Finder
+	runner  *runner.Runner
 }
 
 // Server returns the agent's gRPC server.
 func (a *Agent) Server(host Host) *grpc.Server {
 	s := grpc.NewServer(a.serverOptions()...)
-	agentpb.RegisterAgentServer(s, &service{agent: a, host: host, finder: newFinder(host)})
+	if host.Compose == nil {
+		host.Compose = dockerCompose{client: docker.New(host.DockerSocket)}
+	}
+	agentpb.RegisterAgentServer(s, &service{
+		agent: a, host: host, compose: host.Compose, finder: newFinder(host, host.Compose), runner: runner.New(newID),
+	})
 	return s
 }
 
