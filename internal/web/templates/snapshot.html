@@ -1,0 +1,17 @@
+{{define "content"}}
+{{with .Data}}
+<h2>Kept logs of {{.Info.Container}} <span class="hint">on {{.Host}}</span></h2>
+<p class="hint"><a href="{{.LogsURL}}">the logs</a>. Kept {{when .Info.At}} before it was removed or recreated, because of <strong>{{.Info.Reason}}</strong>. These are its last lines: Docker no longer has the container.</p>
+<form class="row" method="get" action="/stack/logs/snapshot">
+  <input type="hidden" name="host" value="{{.HostID}}">
+  <input type="hidden" name="project" value="{{.Project}}">
+  <input type="hidden" name="dir" value="{{.Dir}}">
+  <input type="hidden" name="id" value="{{.Info.ID}}">
+  <label>Last lines <input name="tail" type="number" min="0" max="100000" value="{{.Tail}}" title="0 for all"></label>
+  <label>Filter <input name="filter" value="{{.Filter}}" placeholder="text in a line" size="22"></label>
+  <button type="submit">Show</button>
+  <a class="button" href="{{.DownloadURL}}">Download</a>
+</form>
+<pre class="output">{{.Text}}</pre>
+{{end}}
+{{end}}

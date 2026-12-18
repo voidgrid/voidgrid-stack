@@ -3,15 +3,18 @@ package docker
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"os/exec"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -136,4 +139,77 @@ func (c *Client) Image(ctx context.Context, ref string) (Image, error) {
 func (c *Client) TagImage(ctx context.Context, id, repo, tag string) error {
 	q := url.Values{"repo": {repo}, "tag": {tag}}
 	return c.send(ctx, http.MethodPost, "/images/"+url.PathEscape(id)+"/tag?"+q.Encode(), http.StatusCreated)
+}
+
+// ErrNoLogs is a container whose logging driver keeps no logs.
+var ErrNoLogs = errors.New("the container's logging driver keeps no logs")
+
+// ContainerLogs returns the last lines of a container's logs, each with
+// Docker's time, stdout and stderr together. Only the last maxBytes are kept,
+// which may start in the middle of a line.
+func (c *Client) ContainerLogs(ctx context.Context, id string, tail, maxBytes int) (out []byte, err error) {
+	if !containerID.MatchString(id) {
+		return nil, fmt.Errorf("not a container ID: %q", id)
+	}
+	var info struct {
+		Config     struct{ Tty bool }
+		HostConfig struct{ LogConfig struct{ Type string } }
+	}
+	if err := c.get(ctx, "/containers/"+id+"/json", &info); err != nil {
+		return nil, err
+	}
+	if info.HostConfig.LogConfig.Type == "none" {
+		return nil, ErrNoLogs
+	}
+	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "timestamps": {"1"}, "tail": {strconv.Itoa(tail)}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker/containers/"+id+"/logs?"+q.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("reach Docker on %s: %w", c.socket, err)
+	}
+	defer func() { err = errors.Join(err, res.Body.Close()) }()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("docker answered %s", res.Status)
+	}
+	keep := &tailWriter{max: maxBytes}
+	if info.Config.Tty {
+		_, err = io.Copy(keep, res.Body)
+	} else {
+		err = demux(keep, res.Body)
+	}
+	return keep.buf, err
+}
+
+// demux copies the frames of Docker's multiplexed stream: an eight byte header
+// (stream, three zeros, the length) and the data.
+func demux(w io.Writer, r io.Reader) error {
+	var header [8]byte
+	for {
+		if _, err := io.ReadFull(r, header[:]); err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+		if _, err := io.CopyN(w, r, int64(binary.BigEndian.Uint32(header[4:]))); err != nil {
+			return err
+		}
+	}
+}
+
+// tailWriter keeps the last max bytes written to it.
+type tailWriter struct {
+	buf []byte
+	max int
+}
+
+func (t *tailWriter) Write(p []byte) (int, error) {
+	t.buf = append(t.buf, p...)
+	if over := len(t.buf) - t.max; over > 0 {
+		t.buf = append(t.buf[:0], t.buf[over:]...)
+	}
+	return len(p), nil
 }

@@ -40,6 +40,22 @@ type engineLog struct {
 	// not found.
 	containers func() string
 	images     map[string]string
+	// routes gives the body of other reads, by path.
+	routes map[string]string
+}
+
+func (l *engineLog) route(path string) (string, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	body, ok := l.routes[path]
+	return body, ok
+}
+
+// frame is a piece of what the Engine sends for the logs of a container with no
+// terminal: a header with the stream and the length, then the text.
+func frame(stream byte, text string) string {
+	n := len(text)
+	return string([]byte{stream, 0, 0, 0, byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)}) + text //nolint:gosec // short test text
 }
 
 func (l *engineLog) image(name string) (string, bool) {
@@ -103,6 +119,10 @@ func fakeDockerAt(t *testing.T, workdir string, calls *engineLog) string {
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if body, ok := calls.route(r.URL.Path); ok {
+			_, _ = w.Write([]byte(body))
 			return
 		}
 		if name, ok := strings.CutPrefix(r.URL.Path, "/images/"); ok {

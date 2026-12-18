@@ -35,6 +35,10 @@ service Agent {
   // would do. Asks the registries, so it takes a while.
   rpc CheckUpdates(CheckUpdatesRequest) returns (CheckUpdatesResponse);
 
+  // The logs kept from before containers were removed or recreated.
+  rpc ListSnapshots(SnapshotsRequest) returns (ListSnapshotsResponse);
+  rpc ReadSnapshot(ReadSnapshotRequest) returns (ReadSnapshotResponse);
+
   rpc RenewCertificate(RenewCertificateRequest) returns (RenewCertificateResponse);
 }
 
@@ -279,4 +283,35 @@ message UpdateInfo {
 message CheckUpdatesResponse {
   repeated UpdateInfo services = 1;
   string stack_state = 2;
+}
+
+message SnapshotsRequest {
+  string project = 1;
+  string dir = 2;
+}
+
+message SnapshotInfo {
+  string id = 1;
+  string service = 2;
+  string container = 3;
+  string reason = 4; // down, redeploy, up, apply, update, update-failed or rollback
+  int64 at_unix = 5;
+  int64 size = 6;
+}
+
+message ListSnapshotsResponse {
+  repeated SnapshotInfo snapshots = 1; // newest first
+}
+
+message ReadSnapshotRequest {
+  string project = 1;
+  string dir = 2;
+  string id = 3;     // as listed
+  string filter = 4; // only lines that contain it, ignoring case
+  int32 tail = 5;    // last lines of those; 0 for all
+}
+
+message ReadSnapshotResponse {
+  SnapshotInfo snapshot = 1;
+  bytes content = 2;
 }

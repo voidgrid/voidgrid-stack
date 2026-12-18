@@ -165,6 +165,17 @@ wait "$redeploying" || die "the redeploy failed"
 [ "$busy" = 409 ] || die "a second job on a busy stack gave $busy, want 409"
 api GET "/api/v1/jobs/$JOB" | field 'd["output"]' | grep -i container >/dev/null || die "the job printed nothing from compose"
 run down;      wait_for 30 "the stack to show down" state_is down
+snaps=$(api GET "/api/v1/log-snapshots?host=$host&project=$PROJECT-web&dir=$T/stacks/$PROJECT-web")
+[ "$(field 'sorted(s["service"]+":"+s["reason"] for s in d["snapshots"] if s["reason"]=="down")' <<<"$snaps")" = "['app:down']" ] || die "down kept: $snaps"
+snap_id=$(field '[s["id"] for s in d["snapshots"] if s["reason"]=="down"][0]' <<<"$snaps")
+snap_q="host=$host&project=$PROJECT-web&dir=$T/stacks/$PROJECT-web"
+api GET "/api/v1/log-snapshot?$snap_q&id=$snap_id" | grep 'e2e-line-one' >/dev/null || die "the kept logs lack the container's lines"
+[ "$(api GET "/api/v1/log-snapshot?$snap_q&id=$snap_id&filter=line-two" | grep -c .)" = 1 ] || die "the filter on kept logs did not work"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -b "$T/jar" "$WEB/api/v1/log-snapshot?$snap_q&id=../../etc/passwd")
+[ "$code" = 422 ] || die "a path as a kept-logs id gave $code, want 422"
+[ "$(stat -c %a "$T"/agent-data/logs/*/* | sort -u)" = 600 ] || die "kept logs are not private to the agent"
+curl -sS --fail -b "$T/jar" "$WEB/stack/logs?$snap_q" | grep 'Previous runs' >/dev/null || die "the logs page does not list previous runs"
+curl -sS --fail -b "$T/jar" -G --data-urlencode "host=$host" --data-urlencode "project=$PROJECT-web" --data-urlencode "dir=$T/stacks/$PROJECT-web" --data-urlencode "id=$snap_id" "$WEB/stack/logs/snapshot" | grep 'e2e-line-one' >/dev/null || die "the kept logs page lacks the lines"
 run up;        wait_for 30 "the stack to show running" state_is running
 api GET /api/v1/jobs | field 'len(d["jobs"])' | grep -x '[6-9]' >/dev/null || die "the jobs are not listed"
 
@@ -362,7 +373,7 @@ cat > "$UPD/compose.yaml" <<YAML
 services:
   app:
     image: $REPO:1.0
-    entrypoint: ["sleep", "600"]
+    entrypoint: ["sh", "-c", "echo e2e-upd-line; sleep 600"]
     healthcheck:
       test: ["CMD-SHELL", "test ! -e /e2e-broken"]
       interval: 1s
@@ -398,6 +409,9 @@ upd_job /api/v1/stack-update "$(upd_body "\"plan\":\"$plan\"")"
 [ "$(docker inspect -f '{{index .Config.Labels "e2e"}}' "$UPDC")" = moved ] || die "the container does not run the new image"
 [ "$(check_updates | field 'd["services"][0]["status"]+":"+d["services"][0]["rollback_image"]' )" = "current:$REPO:1.0" ] || die "after the update: $(check_updates)"
 grep "$REPO:1.0" "$UPD/compose.yaml" >/dev/null || die "a digest update changed the file"
+kept=$(api GET "/api/v1/log-snapshots?$ups_url")
+[ "$(field '[s["reason"] for s in d["snapshots"]]' <<<"$kept")" = "['update']" ] || die "an update did not keep the old container's logs: $kept"
+api GET "/api/v1/log-snapshot?$ups_url&id=$(field 'd["snapshots"][0]["id"]' <<<"$kept")" | grep e2e-upd-line >/dev/null || die "the kept logs of the update lack the lines"
 
 upd_job /api/v1/stack-rollback "$(upd_body)"
 [ "$(job_status "$JOB")" = succeeded ] || die "the rollback ended as $(job_status "$JOB"): $(api GET "/api/v1/jobs/$JOB" | field 'd["output"]')"
@@ -411,6 +425,7 @@ upd_job /api/v1/stack-update "$(upd_body "\"plan\":\"$(field 'd["services"][0]["
 out=$(api GET "/api/v1/jobs/$JOB" | field 'd["output"]')
 [ "$(job_status "$JOB")" = failed ] && grep 'going back' <<<"$out" >/dev/null || die "an unhealthy update did not fail and go back: $(job_status "$JOB"): $out"
 [ "$(docker inspect -f '{{.Image}}' "$UPDC")" = "$orig_image" ] || die "the unhealthy update was not rolled back"
+api GET "/api/v1/log-snapshots?$ups_url" | field '"update-failed" in [s["reason"] for s in d["snapshots"]]' | grep -x True >/dev/null || die "a failed update did not keep the new container's logs"
 [ "$(docker inspect -f '{{.State.Health.Status}}' "$UPDC")" = healthy ] || wait_for 30 "the old image to be healthy" docker exec "$UPDC" test ! -e /e2e-broken
 
 # Taking the newer tag edits the compose file, keeping a copy, and a rollback puts it back.

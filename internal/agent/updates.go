@@ -20,6 +20,7 @@ import (
 	"github.com/voidgrid/voidgrid-stack/internal/docker"
 	"github.com/voidgrid/voidgrid-stack/internal/images"
 	"github.com/voidgrid/voidgrid-stack/internal/proto/agentpb"
+	"github.com/voidgrid/voidgrid-stack/internal/snapshots"
 	"github.com/voidgrid/voidgrid-stack/internal/stacks"
 )
 
@@ -419,6 +420,7 @@ func (s *service) runUpdate(ctx context.Context, u *unit, out io.Writer) (int, e
 		}
 		return code, err
 	}
+	s.keepLogs(ctx, u.st, u.targets, false, snapshots.ReasonUpdate, out)
 	s.say(out, "recreating %s", strings.Join(u.targets, ", "))
 	code, err := s.recreate(ctx, u, out, false)
 	ok := err == nil && code == 0
@@ -429,6 +431,9 @@ func (s *service) runUpdate(ctx context.Context, u *unit, out io.Writer) (int, e
 		}
 	}
 	if !ok {
+		// What the new image printed is the best clue to why it failed, and
+		// going back removes it.
+		s.keepLogs(ctx, u.st, u.targets, false, snapshots.ReasonUpdateFailed, out)
 		s.revert(ctx, u, prev, edit, out)
 		return 1, nil
 	}
@@ -518,6 +523,7 @@ func (s *service) runRollback(ctx context.Context, u *unit, rec record, out io.W
 		}
 		edit = &fileEdit{file: f, old: old, backup: rec.FileBackup}
 	}
+	s.keepLogs(ctx, u.st, u.targets, false, snapshots.ReasonRollback, out)
 	s.say(out, "rolling %s back to %s", u.service, rec.Image)
 	if err := s.goBack(ctx, u, rec, edit, out); err != nil {
 		s.say(out, "could not roll back: %v", err)

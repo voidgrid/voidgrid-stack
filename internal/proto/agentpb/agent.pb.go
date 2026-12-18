@@ -2041,6 +2041,314 @@ func (x *CheckUpdatesResponse) GetStackState() string {
 	return ""
 }
 
+type SnapshotsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Dir           string                 `protobuf:"bytes,2,opt,name=dir,proto3" json:"dir,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SnapshotsRequest) Reset() {
+	*x = SnapshotsRequest{}
+	mi := &file_agent_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnapshotsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnapshotsRequest) ProtoMessage() {}
+
+func (x *SnapshotsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnapshotsRequest.ProtoReflect.Descriptor instead.
+func (*SnapshotsRequest) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *SnapshotsRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *SnapshotsRequest) GetDir() string {
+	if x != nil {
+		return x.Dir
+	}
+	return ""
+}
+
+type SnapshotInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Service       string                 `protobuf:"bytes,2,opt,name=service,proto3" json:"service,omitempty"`
+	Container     string                 `protobuf:"bytes,3,opt,name=container,proto3" json:"container,omitempty"`
+	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"` // down, redeploy, up, apply, update, update-failed or rollback
+	AtUnix        int64                  `protobuf:"varint,5,opt,name=at_unix,json=atUnix,proto3" json:"at_unix,omitempty"`
+	Size          int64                  `protobuf:"varint,6,opt,name=size,proto3" json:"size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SnapshotInfo) Reset() {
+	*x = SnapshotInfo{}
+	mi := &file_agent_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnapshotInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnapshotInfo) ProtoMessage() {}
+
+func (x *SnapshotInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnapshotInfo.ProtoReflect.Descriptor instead.
+func (*SnapshotInfo) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *SnapshotInfo) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SnapshotInfo) GetService() string {
+	if x != nil {
+		return x.Service
+	}
+	return ""
+}
+
+func (x *SnapshotInfo) GetContainer() string {
+	if x != nil {
+		return x.Container
+	}
+	return ""
+}
+
+func (x *SnapshotInfo) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *SnapshotInfo) GetAtUnix() int64 {
+	if x != nil {
+		return x.AtUnix
+	}
+	return 0
+}
+
+func (x *SnapshotInfo) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+type ListSnapshotsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Snapshots     []*SnapshotInfo        `protobuf:"bytes,1,rep,name=snapshots,proto3" json:"snapshots,omitempty"` // newest first
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSnapshotsResponse) Reset() {
+	*x = ListSnapshotsResponse{}
+	mi := &file_agent_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSnapshotsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSnapshotsResponse) ProtoMessage() {}
+
+func (x *ListSnapshotsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSnapshotsResponse.ProtoReflect.Descriptor instead.
+func (*ListSnapshotsResponse) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *ListSnapshotsResponse) GetSnapshots() []*SnapshotInfo {
+	if x != nil {
+		return x.Snapshots
+	}
+	return nil
+}
+
+type ReadSnapshotRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Dir           string                 `protobuf:"bytes,2,opt,name=dir,proto3" json:"dir,omitempty"`
+	Id            string                 `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`         // as listed
+	Filter        string                 `protobuf:"bytes,4,opt,name=filter,proto3" json:"filter,omitempty"` // only lines that contain it, ignoring case
+	Tail          int32                  `protobuf:"varint,5,opt,name=tail,proto3" json:"tail,omitempty"`    // last lines of those; 0 for all
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadSnapshotRequest) Reset() {
+	*x = ReadSnapshotRequest{}
+	mi := &file_agent_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadSnapshotRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadSnapshotRequest) ProtoMessage() {}
+
+func (x *ReadSnapshotRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadSnapshotRequest.ProtoReflect.Descriptor instead.
+func (*ReadSnapshotRequest) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *ReadSnapshotRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *ReadSnapshotRequest) GetDir() string {
+	if x != nil {
+		return x.Dir
+	}
+	return ""
+}
+
+func (x *ReadSnapshotRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ReadSnapshotRequest) GetFilter() string {
+	if x != nil {
+		return x.Filter
+	}
+	return ""
+}
+
+func (x *ReadSnapshotRequest) GetTail() int32 {
+	if x != nil {
+		return x.Tail
+	}
+	return 0
+}
+
+type ReadSnapshotResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Snapshot      *SnapshotInfo          `protobuf:"bytes,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
+	Content       []byte                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadSnapshotResponse) Reset() {
+	*x = ReadSnapshotResponse{}
+	mi := &file_agent_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadSnapshotResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadSnapshotResponse) ProtoMessage() {}
+
+func (x *ReadSnapshotResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadSnapshotResponse.ProtoReflect.Descriptor instead.
+func (*ReadSnapshotResponse) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *ReadSnapshotResponse) GetSnapshot() *SnapshotInfo {
+	if x != nil {
+		return x.Snapshot
+	}
+	return nil
+}
+
+func (x *ReadSnapshotResponse) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
 var File_agent_proto protoreflect.FileDescriptor
 
 const file_agent_proto_rawDesc = "" +
@@ -2196,7 +2504,28 @@ const file_agent_proto_rawDesc = "" +
 	"\x14CheckUpdatesResponse\x12>\n" +
 	"\bservices\x18\x01 \x03(\v2\".voidgridstack.agent.v1.UpdateInfoR\bservices\x12\x1f\n" +
 	"\vstack_state\x18\x02 \x01(\tR\n" +
-	"stackState*\xd7\x01\n" +
+	"stackState\">\n" +
+	"\x10SnapshotsRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x10\n" +
+	"\x03dir\x18\x02 \x01(\tR\x03dir\"\x9b\x01\n" +
+	"\fSnapshotInfo\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\aservice\x18\x02 \x01(\tR\aservice\x12\x1c\n" +
+	"\tcontainer\x18\x03 \x01(\tR\tcontainer\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x17\n" +
+	"\aat_unix\x18\x05 \x01(\x03R\x06atUnix\x12\x12\n" +
+	"\x04size\x18\x06 \x01(\x03R\x04size\"[\n" +
+	"\x15ListSnapshotsResponse\x12B\n" +
+	"\tsnapshots\x18\x01 \x03(\v2$.voidgridstack.agent.v1.SnapshotInfoR\tsnapshots\"}\n" +
+	"\x13ReadSnapshotRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x10\n" +
+	"\x03dir\x18\x02 \x01(\tR\x03dir\x12\x0e\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id\x12\x16\n" +
+	"\x06filter\x18\x04 \x01(\tR\x06filter\x12\x12\n" +
+	"\x04tail\x18\x05 \x01(\x05R\x04tail\"r\n" +
+	"\x14ReadSnapshotResponse\x12@\n" +
+	"\bsnapshot\x18\x01 \x01(\v2$.voidgridstack.agent.v1.SnapshotInfoR\bsnapshot\x12\x18\n" +
+	"\acontent\x18\x02 \x01(\fR\acontent*\xd7\x01\n" +
 	"\x06Action\x12\x16\n" +
 	"\x12ACTION_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tACTION_UP\x10\x01\x12\x0f\n" +
@@ -2209,7 +2538,8 @@ const file_agent_proto_rawDesc = "" +
 	"\fACTION_APPLY\x10\b\x12\x11\n" +
 	"\rACTION_UPDATE\x10\t\x12\x13\n" +
 	"\x0fACTION_ROLLBACK\x10\n" +
-	"2\xaf\b\n" +
+	"2\x84\n" +
+	"\n" +
 	"\x05Agent\x12Q\n" +
 	"\x04Ping\x12#.voidgridstack.agent.v1.PingRequest\x1a$.voidgridstack.agent.v1.PingResponse\x12c\n" +
 	"\n" +
@@ -2221,7 +2551,9 @@ const file_agent_proto_rawDesc = "" +
 	"\bReadFile\x12#.voidgridstack.agent.v1.FileRequest\x1a(.voidgridstack.agent.v1.ReadFileResponse\x12d\n" +
 	"\vPreviewFile\x12(.voidgridstack.agent.v1.WriteFileRequest\x1a+.voidgridstack.agent.v1.PreviewFileResponse\x12`\n" +
 	"\tWriteFile\x12(.voidgridstack.agent.v1.WriteFileRequest\x1a).voidgridstack.agent.v1.WriteFileResponse\x12i\n" +
-	"\fCheckUpdates\x12+.voidgridstack.agent.v1.CheckUpdatesRequest\x1a,.voidgridstack.agent.v1.CheckUpdatesResponse\x12u\n" +
+	"\fCheckUpdates\x12+.voidgridstack.agent.v1.CheckUpdatesRequest\x1a,.voidgridstack.agent.v1.CheckUpdatesResponse\x12h\n" +
+	"\rListSnapshots\x12(.voidgridstack.agent.v1.SnapshotsRequest\x1a-.voidgridstack.agent.v1.ListSnapshotsResponse\x12i\n" +
+	"\fReadSnapshot\x12+.voidgridstack.agent.v1.ReadSnapshotRequest\x1a,.voidgridstack.agent.v1.ReadSnapshotResponse\x12u\n" +
 	"\x10RenewCertificate\x12/.voidgridstack.agent.v1.RenewCertificateRequest\x1a0.voidgridstack.agent.v1.RenewCertificateResponseB;Z9github.com/voidgrid/voidgrid-stack/internal/proto/agentpbb\x06proto3"
 
 var (
@@ -2237,7 +2569,7 @@ func file_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_agent_proto_goTypes = []any{
 	(Action)(0),                      // 0: voidgridstack.agent.v1.Action
 	(*PingRequest)(nil),              // 1: voidgridstack.agent.v1.PingRequest
@@ -2268,6 +2600,11 @@ var file_agent_proto_goTypes = []any{
 	(*CheckUpdatesRequest)(nil),      // 26: voidgridstack.agent.v1.CheckUpdatesRequest
 	(*UpdateInfo)(nil),               // 27: voidgridstack.agent.v1.UpdateInfo
 	(*CheckUpdatesResponse)(nil),     // 28: voidgridstack.agent.v1.CheckUpdatesResponse
+	(*SnapshotsRequest)(nil),         // 29: voidgridstack.agent.v1.SnapshotsRequest
+	(*SnapshotInfo)(nil),             // 30: voidgridstack.agent.v1.SnapshotInfo
+	(*ListSnapshotsResponse)(nil),    // 31: voidgridstack.agent.v1.ListSnapshotsResponse
+	(*ReadSnapshotRequest)(nil),      // 32: voidgridstack.agent.v1.ReadSnapshotRequest
+	(*ReadSnapshotResponse)(nil),     // 33: voidgridstack.agent.v1.ReadSnapshotResponse
 }
 var file_agent_proto_depIdxs = []int32{
 	3,  // 0: voidgridstack.agent.v1.PingResponse.stack_dirs:type_name -> voidgridstack.agent.v1.StackDir
@@ -2279,33 +2616,39 @@ var file_agent_proto_depIdxs = []int32{
 	16, // 6: voidgridstack.agent.v1.ReadFileResponse.file:type_name -> voidgridstack.agent.v1.StackFile
 	21, // 7: voidgridstack.agent.v1.PreviewFileResponse.services:type_name -> voidgridstack.agent.v1.ServicePlan
 	27, // 8: voidgridstack.agent.v1.CheckUpdatesResponse.services:type_name -> voidgridstack.agent.v1.UpdateInfo
-	1,  // 9: voidgridstack.agent.v1.Agent.Ping:input_type -> voidgridstack.agent.v1.PingRequest
-	4,  // 10: voidgridstack.agent.v1.Agent.ListStacks:input_type -> voidgridstack.agent.v1.ListStacksRequest
-	9,  // 11: voidgridstack.agent.v1.Agent.StartJob:input_type -> voidgridstack.agent.v1.StartJobRequest
-	11, // 12: voidgridstack.agent.v1.Agent.WatchJob:input_type -> voidgridstack.agent.v1.WatchJobRequest
-	13, // 13: voidgridstack.agent.v1.Agent.Logs:input_type -> voidgridstack.agent.v1.LogsRequest
-	15, // 14: voidgridstack.agent.v1.Agent.ListFiles:input_type -> voidgridstack.agent.v1.ListFilesRequest
-	18, // 15: voidgridstack.agent.v1.Agent.ReadFile:input_type -> voidgridstack.agent.v1.FileRequest
-	20, // 16: voidgridstack.agent.v1.Agent.PreviewFile:input_type -> voidgridstack.agent.v1.WriteFileRequest
-	20, // 17: voidgridstack.agent.v1.Agent.WriteFile:input_type -> voidgridstack.agent.v1.WriteFileRequest
-	26, // 18: voidgridstack.agent.v1.Agent.CheckUpdates:input_type -> voidgridstack.agent.v1.CheckUpdatesRequest
-	24, // 19: voidgridstack.agent.v1.Agent.RenewCertificate:input_type -> voidgridstack.agent.v1.RenewCertificateRequest
-	2,  // 20: voidgridstack.agent.v1.Agent.Ping:output_type -> voidgridstack.agent.v1.PingResponse
-	5,  // 21: voidgridstack.agent.v1.Agent.ListStacks:output_type -> voidgridstack.agent.v1.ListStacksResponse
-	10, // 22: voidgridstack.agent.v1.Agent.StartJob:output_type -> voidgridstack.agent.v1.StartJobResponse
-	12, // 23: voidgridstack.agent.v1.Agent.WatchJob:output_type -> voidgridstack.agent.v1.JobEvent
-	14, // 24: voidgridstack.agent.v1.Agent.Logs:output_type -> voidgridstack.agent.v1.LogEvent
-	17, // 25: voidgridstack.agent.v1.Agent.ListFiles:output_type -> voidgridstack.agent.v1.ListFilesResponse
-	19, // 26: voidgridstack.agent.v1.Agent.ReadFile:output_type -> voidgridstack.agent.v1.ReadFileResponse
-	22, // 27: voidgridstack.agent.v1.Agent.PreviewFile:output_type -> voidgridstack.agent.v1.PreviewFileResponse
-	23, // 28: voidgridstack.agent.v1.Agent.WriteFile:output_type -> voidgridstack.agent.v1.WriteFileResponse
-	28, // 29: voidgridstack.agent.v1.Agent.CheckUpdates:output_type -> voidgridstack.agent.v1.CheckUpdatesResponse
-	25, // 30: voidgridstack.agent.v1.Agent.RenewCertificate:output_type -> voidgridstack.agent.v1.RenewCertificateResponse
-	20, // [20:31] is the sub-list for method output_type
-	9,  // [9:20] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	30, // 9: voidgridstack.agent.v1.ListSnapshotsResponse.snapshots:type_name -> voidgridstack.agent.v1.SnapshotInfo
+	30, // 10: voidgridstack.agent.v1.ReadSnapshotResponse.snapshot:type_name -> voidgridstack.agent.v1.SnapshotInfo
+	1,  // 11: voidgridstack.agent.v1.Agent.Ping:input_type -> voidgridstack.agent.v1.PingRequest
+	4,  // 12: voidgridstack.agent.v1.Agent.ListStacks:input_type -> voidgridstack.agent.v1.ListStacksRequest
+	9,  // 13: voidgridstack.agent.v1.Agent.StartJob:input_type -> voidgridstack.agent.v1.StartJobRequest
+	11, // 14: voidgridstack.agent.v1.Agent.WatchJob:input_type -> voidgridstack.agent.v1.WatchJobRequest
+	13, // 15: voidgridstack.agent.v1.Agent.Logs:input_type -> voidgridstack.agent.v1.LogsRequest
+	15, // 16: voidgridstack.agent.v1.Agent.ListFiles:input_type -> voidgridstack.agent.v1.ListFilesRequest
+	18, // 17: voidgridstack.agent.v1.Agent.ReadFile:input_type -> voidgridstack.agent.v1.FileRequest
+	20, // 18: voidgridstack.agent.v1.Agent.PreviewFile:input_type -> voidgridstack.agent.v1.WriteFileRequest
+	20, // 19: voidgridstack.agent.v1.Agent.WriteFile:input_type -> voidgridstack.agent.v1.WriteFileRequest
+	26, // 20: voidgridstack.agent.v1.Agent.CheckUpdates:input_type -> voidgridstack.agent.v1.CheckUpdatesRequest
+	29, // 21: voidgridstack.agent.v1.Agent.ListSnapshots:input_type -> voidgridstack.agent.v1.SnapshotsRequest
+	32, // 22: voidgridstack.agent.v1.Agent.ReadSnapshot:input_type -> voidgridstack.agent.v1.ReadSnapshotRequest
+	24, // 23: voidgridstack.agent.v1.Agent.RenewCertificate:input_type -> voidgridstack.agent.v1.RenewCertificateRequest
+	2,  // 24: voidgridstack.agent.v1.Agent.Ping:output_type -> voidgridstack.agent.v1.PingResponse
+	5,  // 25: voidgridstack.agent.v1.Agent.ListStacks:output_type -> voidgridstack.agent.v1.ListStacksResponse
+	10, // 26: voidgridstack.agent.v1.Agent.StartJob:output_type -> voidgridstack.agent.v1.StartJobResponse
+	12, // 27: voidgridstack.agent.v1.Agent.WatchJob:output_type -> voidgridstack.agent.v1.JobEvent
+	14, // 28: voidgridstack.agent.v1.Agent.Logs:output_type -> voidgridstack.agent.v1.LogEvent
+	17, // 29: voidgridstack.agent.v1.Agent.ListFiles:output_type -> voidgridstack.agent.v1.ListFilesResponse
+	19, // 30: voidgridstack.agent.v1.Agent.ReadFile:output_type -> voidgridstack.agent.v1.ReadFileResponse
+	22, // 31: voidgridstack.agent.v1.Agent.PreviewFile:output_type -> voidgridstack.agent.v1.PreviewFileResponse
+	23, // 32: voidgridstack.agent.v1.Agent.WriteFile:output_type -> voidgridstack.agent.v1.WriteFileResponse
+	28, // 33: voidgridstack.agent.v1.Agent.CheckUpdates:output_type -> voidgridstack.agent.v1.CheckUpdatesResponse
+	31, // 34: voidgridstack.agent.v1.Agent.ListSnapshots:output_type -> voidgridstack.agent.v1.ListSnapshotsResponse
+	33, // 35: voidgridstack.agent.v1.Agent.ReadSnapshot:output_type -> voidgridstack.agent.v1.ReadSnapshotResponse
+	25, // 36: voidgridstack.agent.v1.Agent.RenewCertificate:output_type -> voidgridstack.agent.v1.RenewCertificateResponse
+	24, // [24:37] is the sub-list for method output_type
+	11, // [11:24] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_agent_proto_init() }
@@ -2319,7 +2662,7 @@ func file_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agent_proto_rawDesc), len(file_agent_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   28,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

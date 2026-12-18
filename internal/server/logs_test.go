@@ -77,7 +77,7 @@ func TestEveryFileOperationTakesItsParameters(t *testing.T) {
 		}
 		return true
 	}
-	for _, c := range []struct{ path, method string }{{"/api/v1/stack-files", "get"}, {"/api/v1/stack-file", "get"}, {"/api/v1/stack-updates", "get"}, {"/api/v1/logs", "get"}} {
+	for _, c := range []struct{ path, method string }{{"/api/v1/stack-files", "get"}, {"/api/v1/stack-file", "get"}, {"/api/v1/stack-updates", "get"}, {"/api/v1/log-snapshots", "get"}, {"/api/v1/log-snapshot", "get"}, {"/api/v1/logs", "get"}} {
 		var names []string
 		for _, p := range doc.Paths[c.path][c.method].Parameters {
 			names = append(names, p.Name)
@@ -138,6 +138,8 @@ func TestFileOperationsAskForTheScopesThatMatter(t *testing.T) {
 		{"save with exec", exec, "PUT", "/api/v1/stack-file", save, 404},
 		{"apply with write", write, "POST", "/api/v1/stack-apply", `{"host":"nope","project":"p","dir":"/d","plan":"x"}`, 403},
 		{"apply with exec", exec, "POST", "/api/v1/stack-apply", `{"host":"nope","project":"p","dir":"/d","plan":"x"}`, 404},
+		{"kept logs with read", read, "GET", "/api/v1/log-snapshots?host=nope&project=p&dir=/d", "", 404},
+		{"read kept logs with read", read, "GET", "/api/v1/log-snapshot?host=nope&project=p&dir=/d&id=x", "", 404},
 		{"check updates with read", read, "GET", "/api/v1/stack-updates?host=nope&project=p&dir=/d", "", 404},
 		{"update with write", write, "POST", "/api/v1/stack-update", `{"host":"nope","project":"p","dir":"/d","service":"s","plan":"x"}`, 403},
 		{"update with exec", exec, "POST", "/api/v1/stack-update", `{"host":"nope","project":"p","dir":"/d","service":"s","plan":"x"}`, 404},

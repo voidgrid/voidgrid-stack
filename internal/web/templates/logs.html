@@ -24,6 +24,14 @@
 </form>
 <p class="hint" id="logs-state"></p>
 <pre class="output" id="logs-output" aria-live="off"></pre>
+{{if .Previous}}
+<h2>Previous runs</h2>
+<p class="hint">The last lines of logs, kept before a container was removed or recreated (by down, redeploy, apply, an update or a rollback). Up to five per container.</p>
+<div class="card"><table>
+  <tr><th>Kept</th><th>Service</th><th>Container</th><th>Because</th><th>Size</th></tr>
+  {{range .Previous}}<tr><td><a href="{{.URL}}">{{when .At}}</a></td><td>{{.Service}}</td><td>{{.Container}}</td><td>{{.Reason}}</td><td class="hint">{{.Size}} bytes</td></tr>{{end}}
+</table></div>
+{{end}}
 {{end}}
 {{end}}
 {{define "scripts"}}<script src="/static/logs.js" defer></script>{{end}}
