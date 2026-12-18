@@ -55,12 +55,15 @@ func (c *Client) get(ctx context.Context, path string, out any) (err error) {
 
 // Container is what the Engine lists about a container.
 type Container struct {
-	ID     string `json:"Id"`
-	Names  []string
-	Image  string
-	State  string
-	Status string
-	Labels map[string]string
+	ID    string `json:"Id"`
+	Names []string
+	Image string
+	// ImageID is the image the container was made from, which a tag may
+	// since have moved away from.
+	ImageID string
+	State   string
+	Status  string
+	Labels  map[string]string
 }
 
 // ComposeContainers lists the containers compose made, stopped ones included.
@@ -108,4 +111,29 @@ func (c *Client) send(ctx context.Context, method, path string, ok ...int) (err 
 		return fmt.Errorf("docker answered %s to %s", res.Status, method)
 	}
 	return nil
+}
+
+// Image is what the Engine knows of a local image.
+type Image struct {
+	ID          string   `json:"Id"`
+	RepoDigests []string `json:"RepoDigests"`
+}
+
+// ErrNoImage is a reference the Engine has no image for.
+var ErrNoImage = errors.New("no such image")
+
+// Image inspects a local image, by ID or by reference.
+func (c *Client) Image(ctx context.Context, ref string) (Image, error) {
+	var out Image
+	err := c.get(ctx, "/images/"+url.PathEscape(ref)+"/json", &out)
+	if err != nil && strings.Contains(err.Error(), "404") {
+		return out, ErrNoImage
+	}
+	return out, err
+}
+
+// TagImage makes repo:tag point at the image.
+func (c *Client) TagImage(ctx context.Context, id, repo, tag string) error {
+	q := url.Values{"repo": {repo}, "tag": {tag}}
+	return c.send(ctx, http.MethodPost, "/images/"+url.PathEscape(id)+"/tag?"+q.Encode(), http.StatusCreated)
 }

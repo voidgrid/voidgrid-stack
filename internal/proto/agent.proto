@@ -31,6 +31,10 @@ service Agent {
   // WriteFile saves new content, keeping a copy of the file as it was.
   rpc WriteFile(WriteFileRequest) returns (WriteFileResponse);
   // RenewCertificate replaces the agent's certificate before it expires.
+  // What the registries have for each service's image, and what an update
+  // would do. Asks the registries, so it takes a while.
+  rpc CheckUpdates(CheckUpdatesRequest) returns (CheckUpdatesResponse);
+
   rpc RenewCertificate(RenewCertificateRequest) returns (RenewCertificateResponse);
 }
 
@@ -100,6 +104,11 @@ enum Action {
   // Recreate the services whose configuration differs from what runs, and
   // only those. Needs the plan that was reviewed.
   ACTION_APPLY = 8;
+  // Pull one service's image and recreate it, going back to the image it ran if
+  // the new one does not come up healthy. Needs the plan that was reviewed.
+  ACTION_UPDATE = 9;
+  // Go back to the image the last update of the service replaced.
+  ACTION_ROLLBACK = 10;
 }
 
 // The stack is named as it was listed. The agent finds it again and works out
@@ -116,6 +125,9 @@ message StartJobRequest {
   // For ACTION_APPLY: the caller has confirmed what the plan warns of, which
   // for the agent means the variables that are not set.
   bool confirmed = 7;
+  // For ACTION_UPDATE: take the newer tag, editing the compose file, instead of
+  // pulling the image the tag now points to.
+  bool use_tag = 8;
 }
 
 message StartJobResponse {
@@ -241,3 +253,30 @@ message RenewCertificateRequest {
 }
 
 message RenewCertificateResponse {}
+
+message CheckUpdatesRequest {
+  string project = 1;
+  string dir = 2;
+}
+
+message UpdateInfo {
+  string service = 1;
+  string image = 2;       // as the files give it
+  string status = 3;      // current, digest, pulled, skipped or unknown
+  string why = 4;         // for skipped and unknown, and for a tag that cannot be taken
+  string remote_digest = 5;
+  string local_digest = 6;
+  string new_tag = 7;     // a later version of the tag, if there is one
+  bool major_jump = 8;    // the first part of the version changes
+  string tag_file = 9;    // the file whose image line would be edited, if it can be
+  string plan = 10;       // names this update, for the status's own action
+  string tag_plan = 11;   // names the update to new_tag
+  bool running = 12;      // the service has a running container: only those are updated
+  string rollback_image = 13; // what the last update replaced, if it can be gone back to
+  int64 rollback_at = 14;     // unix seconds
+}
+
+message CheckUpdatesResponse {
+  repeated UpdateInfo services = 1;
+  string stack_state = 2;
+}

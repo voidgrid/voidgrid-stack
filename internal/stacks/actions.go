@@ -22,10 +22,15 @@ const (
 	// ActionApply recreates the services whose configuration differs from what
 	// is running, and only those. It takes the plan that was reviewed.
 	ActionApply Action = "apply"
+	// ActionUpdate pulls a service's image, recreates it, and goes back to the
+	// image it ran if the new one does not come up healthy.
+	ActionUpdate Action = "update"
+	// ActionRollback goes back to the image the last update replaced.
+	ActionRollback Action = "rollback"
 )
 
 // Actions lists them all.
-var Actions = []Action{ActionUp, ActionDown, ActionStop, ActionStart, ActionRestart, ActionPull, ActionRedeploy, ActionApply}
+var Actions = []Action{ActionUp, ActionDown, ActionStop, ActionStart, ActionRestart, ActionPull, ActionRedeploy, ActionApply, ActionUpdate, ActionRollback}
 
 // ErrInvalid is a request that no stack could do.
 var ErrInvalid = errors.New("invalid request")

@@ -34,7 +34,8 @@ var funcs = template.FuncMap{
 		}
 		return t.Local().Format("2006-01-02 15:04 MST")
 	},
-	"join": strings.Join,
+	"join":  strings.Join,
+	"short": short,
 	// counts is a stack's running containers and all of them.
 	"counts": func(s stacks.Stack) []int {
 		running, total := s.Running()
@@ -44,7 +45,7 @@ var funcs = template.FuncMap{
 
 var pages = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
-	for _, name := range []string{"hosts", "stacks", "stack", "logs", "edit", "apply", "containers", "jobs", "job", "confirm", "error", "setup", "signin", "settings", "tokens", "audit"} {
+	for _, name := range []string{"hosts", "stacks", "stack", "logs", "edit", "apply", "updates", "containers", "jobs", "job", "confirm", "error", "setup", "signin", "settings", "tokens", "audit"} {
 		out[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return out
@@ -85,6 +86,9 @@ func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents
 	mux.HandleFunc("POST /stack/edit/save", u.save)
 	mux.HandleFunc("GET /stack/apply", u.applyPage)
 	mux.HandleFunc("POST /stack/apply", u.apply)
+	mux.HandleFunc("GET /stack/updates", u.updatesPage)
+	mux.HandleFunc("POST /stack/update", u.update)
+	mux.HandleFunc("POST /stack/rollback", u.rollback)
 	mux.HandleFunc("GET /containers", u.containers)
 	mux.HandleFunc("POST /jobs", u.startJob)
 	mux.HandleFunc("GET /jobs", u.jobs)

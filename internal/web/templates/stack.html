@@ -8,6 +8,7 @@
 <div class="actions">
   {{range .Actions}}{{template "action" .}} {{end}}
   <a class="button" href="{{.LogsURL}}">Logs</a>
+  <a class="button" href="{{.UpdatesURL}}">Updates</a>
 </div>
 {{end}}
 {{if .Files.Differs}}<div class="alert">These services differ from the files: <strong>{{join .Files.Differs ", "}}</strong>.

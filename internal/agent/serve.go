@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"sync"
 	"syscall"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -17,6 +18,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/voidgrid/voidgrid-stack/internal/docker"
+	"github.com/voidgrid/voidgrid-stack/internal/images"
 	"github.com/voidgrid/voidgrid-stack/internal/pki"
 	"github.com/voidgrid/voidgrid-stack/internal/proto/agentpb"
 	"github.com/voidgrid/voidgrid-stack/internal/runner"
@@ -30,6 +32,11 @@ type Host struct {
 	StackDirs    []string
 	// Compose runs docker compose. Nil means the docker command on this host.
 	Compose Compose
+	// Registry asks image registries. Nil means the real ones, anonymously.
+	Registry Registry
+	// HealthWait, HealthPoll and HealthSettle tune how an update waits for the
+	// new image to come up; zero is two minutes, two seconds and ten seconds.
+	HealthWait, HealthPoll, HealthSettle time.Duration
 }
 
 type service struct {
@@ -44,6 +51,9 @@ type service struct {
 	// version is this host's Compose, once known.
 	versionMu sync.Mutex
 	version   string
+	registry  Registry
+	// recMu guards the records of what updates replaced.
+	recMu sync.Mutex
 }
 
 // Server returns the agent's gRPC server.
@@ -52,8 +62,12 @@ func (a *Agent) Server(host Host) *grpc.Server {
 	if host.Compose == nil {
 		host.Compose = dockerCompose{client: docker.New(host.DockerSocket)}
 	}
+	if host.Registry == nil {
+		host.Registry = &images.Client{}
+	}
 	agentpb.RegisterAgentServer(s, &service{
-		agent: a, host: host, compose: host.Compose, finder: newFinder(host, host.Compose), runner: runner.New(newID),
+		registry: host.Registry,
+		agent:    a, host: host, compose: host.Compose, finder: newFinder(host, host.Compose), runner: runner.New(newID),
 	})
 	return s
 }

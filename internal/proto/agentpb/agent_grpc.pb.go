@@ -28,6 +28,7 @@ const (
 	Agent_ReadFile_FullMethodName         = "/voidgridstack.agent.v1.Agent/ReadFile"
 	Agent_PreviewFile_FullMethodName      = "/voidgridstack.agent.v1.Agent/PreviewFile"
 	Agent_WriteFile_FullMethodName        = "/voidgridstack.agent.v1.Agent/WriteFile"
+	Agent_CheckUpdates_FullMethodName     = "/voidgridstack.agent.v1.Agent/CheckUpdates"
 	Agent_RenewCertificate_FullMethodName = "/voidgridstack.agent.v1.Agent/RenewCertificate"
 )
 
@@ -62,6 +63,9 @@ type AgentClient interface {
 	// WriteFile saves new content, keeping a copy of the file as it was.
 	WriteFile(ctx context.Context, in *WriteFileRequest, opts ...grpc.CallOption) (*WriteFileResponse, error)
 	// RenewCertificate replaces the agent's certificate before it expires.
+	// What the registries have for each service's image, and what an update
+	// would do. Asks the registries, so it takes a while.
+	CheckUpdates(ctx context.Context, in *CheckUpdatesRequest, opts ...grpc.CallOption) (*CheckUpdatesResponse, error)
 	RenewCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*RenewCertificateResponse, error)
 }
 
@@ -181,6 +185,16 @@ func (c *agentClient) WriteFile(ctx context.Context, in *WriteFileRequest, opts 
 	return out, nil
 }
 
+func (c *agentClient) CheckUpdates(ctx context.Context, in *CheckUpdatesRequest, opts ...grpc.CallOption) (*CheckUpdatesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckUpdatesResponse)
+	err := c.cc.Invoke(ctx, Agent_CheckUpdates_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentClient) RenewCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*RenewCertificateResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RenewCertificateResponse)
@@ -222,6 +236,9 @@ type AgentServer interface {
 	// WriteFile saves new content, keeping a copy of the file as it was.
 	WriteFile(context.Context, *WriteFileRequest) (*WriteFileResponse, error)
 	// RenewCertificate replaces the agent's certificate before it expires.
+	// What the registries have for each service's image, and what an update
+	// would do. Asks the registries, so it takes a while.
+	CheckUpdates(context.Context, *CheckUpdatesRequest) (*CheckUpdatesResponse, error)
 	RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error)
 	mustEmbedUnimplementedAgentServer()
 }
@@ -259,6 +276,9 @@ func (UnimplementedAgentServer) PreviewFile(context.Context, *WriteFileRequest) 
 }
 func (UnimplementedAgentServer) WriteFile(context.Context, *WriteFileRequest) (*WriteFileResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method WriteFile not implemented")
+}
+func (UnimplementedAgentServer) CheckUpdates(context.Context, *CheckUpdatesRequest) (*CheckUpdatesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CheckUpdates not implemented")
 }
 func (UnimplementedAgentServer) RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenewCertificate not implemented")
@@ -432,6 +452,24 @@ func _Agent_WriteFile_Handler(srv interface{}, ctx context.Context, dec func(int
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Agent_CheckUpdates_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckUpdatesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).CheckUpdates(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_CheckUpdates_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).CheckUpdates(ctx, req.(*CheckUpdatesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Agent_RenewCertificate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RenewCertificateRequest)
 	if err := dec(in); err != nil {
@@ -484,6 +522,10 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "WriteFile",
 			Handler:    _Agent_WriteFile_Handler,
+		},
+		{
+			MethodName: "CheckUpdates",
+			Handler:    _Agent_CheckUpdates_Handler,
 		},
 		{
 			MethodName: "RenewCertificate",

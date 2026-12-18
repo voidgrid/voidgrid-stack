@@ -33,6 +33,7 @@ type stackData struct {
 	ServiceActions map[string][]button
 	Profiles       string
 	LogsURL        string
+	UpdatesURL     string
 	ServiceLogs    map[string]string
 	Files          stackFilesData
 }
@@ -112,7 +113,7 @@ func (u *ui) stack(w http.ResponseWriter, r *http.Request) {
 		}
 		u.render(w, r, http.StatusOK, "stack", page{Title: s.Project, Nav: "stacks", Data: stackData{
 			Host: h, Stack: s, Actions: buttons(h.Host.ID, s), ServiceActions: serviceButtons(h.Host.ID, s), Profiles: strings.Join(s.Profiles, ", "),
-			LogsURL: logsURL(h.Host.ID, s, ""), ServiceLogs: serviceLogs(h.Host.ID, s),
+			LogsURL: logsURL(h.Host.ID, s, ""), UpdatesURL: updatesURL(h.Host.ID, s.Project, s.Dir), ServiceLogs: serviceLogs(h.Host.ID, s),
 			Files: files,
 		}})
 	}

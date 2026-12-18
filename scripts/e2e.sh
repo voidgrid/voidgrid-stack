@@ -2,6 +2,9 @@
 # End-to-end proof in real containers: builds the image, runs the example compose file, enrolls the
 # agent and checks what the server sees. Needs Docker with Compose, curl and python3.
 #
+# The updates step also runs a registry (registry:2, pulled from Docker Hub) in the agent's network
+# namespace, so that the agent and the Docker daemon both reach it as 127.0.0.1:$REG.
+#
 # The agent gets this machine's Docker socket, and only reads from it. The script starts one small
 # stack of its own to be listed. Everything is temporary and removed afterwards.
 set -euo pipefail
@@ -10,6 +13,7 @@ IMAGE=voidgrid-stack:e2e
 PROJECT="vgst-e2e-$$"
 WEB="http://127.0.0.1:${E2E_PORT:-18800}"
 T="$(mktemp -d)"
+REG="${E2E_REGISTRY_PORT:-15000}"
 
 compose() { docker compose -p "$PROJECT" --project-directory "$T" -f "$T/compose.yaml" -f "$T/override.yaml" "$@"; }
 cleanup() {
@@ -17,7 +21,9 @@ cleanup() {
   if [ "$status" -ne 0 ]; then compose logs --no-color 2>/dev/null | tail -30 || true; fi
   compose down --timeout 5 >/dev/null 2>&1 || true
   (cd "$T/stacks/$PROJECT-web" && docker compose down --remove-orphans --timeout 1) >/dev/null 2>&1 || true
-  docker rm -f "$PROJECT-wrong" >/dev/null 2>&1 || true
+  docker rm -f "$PROJECT-wrong" "$PROJECT-registry" >/dev/null 2>&1 || true
+  (cd "$T/stacks/$PROJECT-upd" && docker compose down --remove-orphans --timeout 1) >/dev/null 2>&1 || true
+  docker rmi -f "127.0.0.1:$REG/$PROJECT-app:1.0" "127.0.0.1:$REG/$PROJECT-app:1.1" >/dev/null 2>&1 || true
   rm -rf "$T"
 }
 trap cleanup EXIT
@@ -51,6 +57,7 @@ services:
     ports: !override ["127.0.0.1:${E2E_PORT:-18800}:8800"]
   agent:
     image: $IMAGE
+    ports: ["127.0.0.1:$REG:$REG"]
     user: "$(id -u):$(id -g)"
     security_opt: ["label=disable"]
     environment:
@@ -331,6 +338,103 @@ reviewed=$(curl -sS --fail -b "$T/jar" --data-urlencode "host=$host" --data-urle
   --data-urlencode "content@$T/compose.noside" "$WEB/stack/edit/review")
 grep 'There is no difference' <<<"$reviewed" >/dev/null || die "the review page of an unchanged file: $reviewed"
 curl -sS --fail -b "$T/jar" "$WEB/stack?host=$host&project=$PROJECT-web&dir=$WEBDIR" | grep '/stack/edit?' >/dev/null || die "the stack page does not link to its files"
+
+step "updates: check, update, roll back, an unhealthy update, and a tag update, against a real registry"
+REPO="127.0.0.1:$REG/$PROJECT-app"
+docker run -d --name "$PROJECT-registry" --network "container:$PROJECT-agent-1" -e "REGISTRY_HTTP_ADDR=0.0.0.0:$REG" registry:2 >/dev/null
+registry_up() { curl -sS --fail "http://127.0.0.1:$REG/v2/" >/dev/null; }
+wait_for 60 "the registry" registry_up
+# push_image TAG [EXTRA DOCKERFILE LINES...]: an image from ours, pushed as TAG.
+# The registry has it afterwards; this host keeps the tag on what it had, as if it had not pulled yet.
+push_image() {
+  local tag=$1 before
+  shift
+  before=$(docker image inspect -f '{{.Id}}' "$REPO:$tag" 2>/dev/null || true)
+  printf 'FROM %s\n%s\n' "$IMAGE" "$(printf '%s\n' "$@")" | docker build -q -t "$REPO:$tag" - >/dev/null
+  docker push -q "$REPO:$tag" >/dev/null
+  if [ -n "$before" ]; then docker tag "$before" "$REPO:$tag"; else docker rmi "$REPO:$tag" >/dev/null; fi
+}
+docker tag "$IMAGE" "$REPO:1.0"
+docker push -q "$REPO:1.0" >/dev/null
+UPD="$T/stacks/$PROJECT-upd"
+mkdir "$UPD"
+cat > "$UPD/compose.yaml" <<YAML
+services:
+  app:
+    image: $REPO:1.0
+    entrypoint: ["sleep", "600"]
+    healthcheck:
+      test: ["CMD-SHELL", "test ! -e /e2e-broken"]
+      interval: 1s
+YAML
+(cd "$UPD" && docker compose up -d --wait) >/dev/null 2>&1 || die "could not start the update test stack"
+UPDC="$PROJECT-upd-app-1"
+ups_url="host=$host&project=$PROJECT-upd&dir=$UPD"
+check_updates() { api GET "/api/v1/stack-updates?$ups_url"; }
+upd_listed() { api GET /api/v1/stacks | field 'any(s["dir"].endswith("-upd") for s in d["hosts"][0]["stacks"])' | grep -x True >/dev/null; }
+wait_for 60 "the update test stack" upd_listed
+[ "$(check_updates | field 'd["services"][0]["status"]+":"+d["services"][0].get("new_tag","")')" = "current:" ] || die "a fresh image was not current: $(check_updates)"
+
+# The tag moves on, and a newer one appears.
+push_image 1.0 'LABEL e2e=moved'
+push_image 1.1 'LABEL e2e=moved'
+ups=$(check_updates)
+[ "$(field 'd["services"][0]["status"]+":"+d["services"][0]["new_tag"]+":"+d["services"][0]["tag_file"]+":"+str(d["services"][0].get("major_jump", False))' <<<"$ups")" = "digest:1.1:compose.yaml:False" ] || die "check after the tag moved: $ups"
+plan=$(field 'd["services"][0]["plan"]' <<<"$ups")
+orig_image=$(docker inspect -f '{{.Image}}' "$UPDC")
+upd_job() { # PATH BODY: starts it, waits for it to end, sets JOB
+  local out
+  out=$(api POST "$1" "$2") || die "$1 was refused"
+  JOB=$(field 'd["id"]' <<<"$out")
+  job_ended() { [ "$(job_status "$JOB")" != running ]; }
+  wait_for 240 "the job from $1" job_ended
+}
+upd_body() { printf '{"host":"%s","project":"%s-upd","dir":"%s","service":"app"%s}' "$host" "$PROJECT" "$UPD" "${1:+,$1}"; }
+
+code=$(curl -sS -o /dev/null -w '%{http_code}' -b "$T/jar" -X POST -H 'Content-Type: application/json' -d "$(upd_body '"plan":"stale"')" "$WEB/api/v1/stack-update")
+[ "$code" = 409 ] || die "an update with another plan gave $code, want 409"
+upd_job /api/v1/stack-update "$(upd_body "\"plan\":\"$plan\"")"
+[ "$(job_status "$JOB")" = succeeded ] || die "the update ended as $(job_status "$JOB"): $(api GET "/api/v1/jobs/$JOB" | field 'd["output"]')"
+[ "$(docker inspect -f '{{index .Config.Labels "e2e"}}' "$UPDC")" = moved ] || die "the container does not run the new image"
+[ "$(check_updates | field 'd["services"][0]["status"]+":"+d["services"][0]["rollback_image"]' )" = "current:$REPO:1.0" ] || die "after the update: $(check_updates)"
+grep "$REPO:1.0" "$UPD/compose.yaml" >/dev/null || die "a digest update changed the file"
+
+upd_job /api/v1/stack-rollback "$(upd_body)"
+[ "$(job_status "$JOB")" = succeeded ] || die "the rollback ended as $(job_status "$JOB"): $(api GET "/api/v1/jobs/$JOB" | field 'd["output"]')"
+[ "$(docker inspect -f '{{.Image}}' "$UPDC")" = "$orig_image" ] || die "the rollback did not bring back the old image"
+check_updates | field '"rollback_image" not in d["services"][0]' | grep -x True >/dev/null || die "a rollback is still offered after it was done"
+
+# An image that never becomes healthy is put back by the update itself.
+push_image 1.0 'USER root' 'RUN touch /e2e-broken' 'USER 1000:1000'
+ups=$(check_updates)
+upd_job /api/v1/stack-update "$(upd_body "\"plan\":\"$(field 'd["services"][0]["plan"]' <<<"$ups")\"")"
+out=$(api GET "/api/v1/jobs/$JOB" | field 'd["output"]')
+[ "$(job_status "$JOB")" = failed ] && grep 'going back' <<<"$out" >/dev/null || die "an unhealthy update did not fail and go back: $(job_status "$JOB"): $out"
+[ "$(docker inspect -f '{{.Image}}' "$UPDC")" = "$orig_image" ] || die "the unhealthy update was not rolled back"
+[ "$(docker inspect -f '{{.State.Health.Status}}' "$UPDC")" = healthy ] || wait_for 30 "the old image to be healthy" docker exec "$UPDC" test ! -e /e2e-broken
+
+# Taking the newer tag edits the compose file, keeping a copy, and a rollback puts it back.
+ups=$(check_updates)
+tag_plan=$(field 'd["services"][0]["tag_plan"]' <<<"$ups")
+upd_job /api/v1/stack-update "$(upd_body "\"plan\":\"$tag_plan\",\"use_tag\":true")"
+[ "$(job_status "$JOB")" = succeeded ] || die "the tag update ended as $(job_status "$JOB"): $(api GET "/api/v1/jobs/$JOB" | field 'd["output"]')"
+grep "image: $REPO:1.1" "$UPD/compose.yaml" >/dev/null || die "the tag was not edited: $(cat "$UPD/compose.yaml")"
+[ "$(docker inspect -f '{{index .Config.Labels "e2e"}}' "$UPDC")" = moved ] || die "the tag update did not run the new image"
+ls "$T"/agent-data/backups/*-upd-*/compose.yaml.* >/dev/null 2>&1 || die "no copy of the file was kept"
+upd_job /api/v1/stack-rollback "$(upd_body)"
+[ "$(job_status "$JOB")" = succeeded ] || die "the tag rollback ended as $(job_status "$JOB"): $(api GET "/api/v1/jobs/$JOB" | field 'd["output"]')"
+grep "image: $REPO:1.0" "$UPD/compose.yaml" >/dev/null || die "the rollback did not put the file back"
+[ "$(docker inspect -f '{{.Image}}' "$UPDC")" = "$orig_image" ] || die "the tag rollback did not bring back the old image"
+
+# Scopes and pages.
+code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $nos" -X POST -H 'Content-Type: application/json' -d "$(upd_body "\"plan\":\"$plan\"")" "$WEB/api/v1/stack-update")
+[ "$code" = 403 ] || die "an update without exec gave $code, want 403"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $readonly_token" "$WEB/api/v1/stack-updates?$ups_url")
+[ "$code" = 200 ] || die "checking updates with a read-only token gave $code, want 200"
+curl -sS --fail -b "$T/jar" "$WEB/stack/updates?$ups_url" | grep 'action="/stack/update"' >/dev/null || die "the updates page lacks the update button"
+curl -sS --fail -b "$T/jar" "$WEB/stack?$ups_url" | grep '/stack/updates?' >/dev/null || die "the stack page does not link to updates"
+docker rm -f "$PROJECT-registry" >/dev/null
+(cd "$UPD" && docker compose down --timeout 1) >/dev/null 2>&1
 
 step "both restart and find each other again"
 before=$(api GET /api/v1/hosts | field 'd["hosts"][0]["last_seen"]')

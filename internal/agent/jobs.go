@@ -37,6 +37,8 @@ var actions = map[agentpb.Action]stacks.Action{
 	agentpb.Action_ACTION_PULL:     stacks.ActionPull,
 	agentpb.Action_ACTION_REDEPLOY: stacks.ActionRedeploy,
 	agentpb.Action_ACTION_APPLY:    stacks.ActionApply,
+	agentpb.Action_ACTION_UPDATE:   stacks.ActionUpdate,
+	agentpb.Action_ACTION_ROLLBACK: stacks.ActionRollback,
 }
 
 func newID() (string, error) {
@@ -70,25 +72,34 @@ func (s *service) StartJob(ctx context.Context, req *agentpb.StartJobRequest) (*
 	}
 	var args []string
 	var remove []stacks.Container
-	if action == stacks.ActionApply {
+	var run runner.Exec
+	switch action {
+	case stacks.ActionApply:
 		args, remove, err = s.applyArgs(ctx, stack, req)
-	} else if args, err = stacks.Args(action, req.GetService(), stack); err != nil {
-		err = status.Error(codes.InvalidArgument, err.Error())
+	case stacks.ActionUpdate, stacks.ActionRollback:
+		run, err = s.updateJob(ctx, stack, req, action == stacks.ActionRollback)
+	default:
+		if args, err = stacks.Args(action, req.GetService(), stack); err != nil {
+			err = status.Error(codes.InvalidArgument, err.Error())
+		}
 	}
 	if err != nil {
 		return nil, err
 	}
 	query := stack.Query()
-	id, err := s.runner.Start(stack.Dir+"\x00"+stack.Project, jobTimeout, func(ctx context.Context, out io.Writer) (int, error) {
-		// A step that fails ends the job: the next would act on a stack that
-		// is not as the plan left it.
-		if len(args) > 0 {
-			if code, err := s.compose.Run(ctx, query, profiles, args, out); err != nil || code != 0 {
-				return code, err
+	if run == nil {
+		run = func(ctx context.Context, out io.Writer) (int, error) {
+			// A step that fails ends the job: the next would act on a stack that
+			// is not as the plan left it.
+			if len(args) > 0 {
+				if code, err := s.compose.Run(ctx, query, profiles, args, out); err != nil || code != 0 {
+					return code, err
+				}
 			}
+			return s.removeContainers(ctx, remove, out), nil
 		}
-		return s.removeContainers(ctx, remove, out), nil
-	})
+	}
+	id, err := s.runner.Start(stack.Dir+"\x00"+stack.Project, jobTimeout, run)
 	var busy *runner.BusyError
 	switch {
 	case errors.As(err, &busy):

@@ -38,6 +38,7 @@ type Container struct {
 	ID       string `json:"-"` // stays on the host
 	Name     string `json:"name"`
 	Image    string `json:"image"`
+	ImageID  string `json:"-"`                // what the container was made from; stays on the host
 	State    string `json:"state"`            // Docker's: running, exited, restarting, ...
 	Health   string `json:"health,omitempty"` // healthy, unhealthy or starting
 	ExitCode int    `json:"exit_code,omitempty"`

@@ -53,6 +53,8 @@ var protoActions = map[stacks.Action]agentpb.Action{
 	stacks.ActionPull:     agentpb.Action_ACTION_PULL,
 	stacks.ActionRedeploy: agentpb.Action_ACTION_REDEPLOY,
 	stacks.ActionApply:    agentpb.Action_ACTION_APPLY,
+	stacks.ActionUpdate:   agentpb.Action_ACTION_UPDATE,
+	stacks.ActionRollback: agentpb.Action_ACTION_ROLLBACK,
 }
 
 // JobRequest is an action on a stack, named as it was listed.
@@ -67,6 +69,8 @@ type JobRequest struct {
 	// warnings were confirmed.
 	Plan      string
 	Confirmed bool
+	// UseTag is for an update: take the newer tag, editing the compose file.
+	UseTag bool
 }
 
 // StartJob has the host's agent run the action, and follows the job until it
@@ -102,7 +106,7 @@ func (f *Fleet) StartJob(ctx context.Context, req JobRequest) (store.Job, error)
 	}()
 	res, err := agentpb.NewAgentClient(conn).StartJob(callCtx, &agentpb.StartJobRequest{
 		Project: req.Project, Dir: req.Dir, Action: action, Service: req.Service,
-		Profiles: profiles[[2]string{req.Dir, req.Project}], Plan: req.Plan, Confirmed: req.Confirmed,
+		Profiles: profiles[[2]string{req.Dir, req.Project}], Plan: req.Plan, Confirmed: req.Confirmed, UseTag: req.UseTag,
 	})
 	switch status.Code(err) {
 	case codes.OK:

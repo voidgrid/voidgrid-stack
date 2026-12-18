@@ -1,0 +1,43 @@
+{{define "content"}}
+{{with .Data}}
+<h2>Updates for {{.Project}} <span class="hint">on {{.Host}}</span></h2>
+<p class="hint"><a href="{{.StackURL}}">the stack</a>. The agent asks each image's registry, anonymously, what it has. An update pulls the image, recreates that service
+  (with any that share its network), and waits for it to run. If it does not come up healthy, the previous image is put back.</p>
+{{if .Review.Error}}<div class="alert">Compose cannot read the stack's files, so nothing can be updated: <pre class="output">{{.Review.Error}}</pre></div>{{end}}
+{{if .NeedsConfirmation}}<div class="alert">This stack differs from its files, or uses variables that are not set (see <a href="/stack/apply?host={{.HostID}}&amp;project={{.Project}}&amp;dir={{.Dir}}">apply</a>). An update needs your confirmation below.</div>{{end}}
+<div class="card"><table>
+  <tr><th>Service</th><th>Image</th><th>Status</th><th>Newer tag</th><th></th></tr>
+  {{range $s := .Updates.Services}}
+  <tr>
+    <td>{{$s.Service}}</td>
+    <td>{{$s.Image}}</td>
+    <td>{{if eq $s.Status "current"}}<span class="state-running">up to date</span>
+      {{else if eq $s.Status "digest"}}<strong>update available</strong> <span class="hint">{{short $s.LocalDigest}} &rarr; {{short $s.RemoteDigest}}</span>
+      {{else if eq $s.Status "pulled"}}<strong>pulled, not running</strong> <span class="hint">the host has {{short $s.RemoteDigest}}; the container runs another image</span>
+      {{else}}<span class="hint">{{$s.Status}}</span>{{end}}
+      {{if and (ne $s.Status "current") $s.Why}}<br><span class="hint">{{$s.Why}}</span>{{end}}</td>
+    <td>{{if $s.NewTag}}{{$s.NewTag}}{{if $s.MajorJump}} <span class="warn">new major version: read its release notes first</span>{{end}}{{if and (not $s.TagFile) $s.Why}}<br><span class="hint">{{$s.Why}}</span>{{end}}{{else}}<span class="hint">none</span>{{end}}</td>
+    <td>
+      {{if and $s.Running (not $.Data.Review.Error)}}
+      {{if $s.CanUpdate}}<form method="post" action="/stack/update" class="actions">
+        <input type="hidden" name="host" value="{{$.Data.HostID}}"><input type="hidden" name="project" value="{{$.Data.Project}}"><input type="hidden" name="dir" value="{{$.Data.Dir}}">
+        <input type="hidden" name="service" value="{{$s.Service}}"><input type="hidden" name="plan" value="{{$s.Plan}}">
+        {{if $.Data.NeedsConfirmation}}<label class="check"><input type="checkbox" name="confirmed" value="yes"> go on</label>{{end}}
+        <button type="submit" class="danger">Update</button></form>{{end}}
+      {{if $s.TagFile}}<form method="post" action="/stack/update" class="actions">
+        <input type="hidden" name="host" value="{{$.Data.HostID}}"><input type="hidden" name="project" value="{{$.Data.Project}}"><input type="hidden" name="dir" value="{{$.Data.Dir}}">
+        <input type="hidden" name="service" value="{{$s.Service}}"><input type="hidden" name="plan" value="{{$s.TagPlan}}"><input type="hidden" name="use_tag" value="yes">
+        {{if $.Data.NeedsConfirmation}}<label class="check"><input type="checkbox" name="confirmed" value="yes"> go on</label>{{end}}
+        <button type="submit" class="danger">Edit {{$s.TagFile}} to {{$s.NewTag}} and update</button></form>{{end}}
+      {{end}}
+      {{if $s.RollbackImage}}<form method="post" action="/stack/rollback" class="actions">
+        <input type="hidden" name="host" value="{{$.Data.HostID}}"><input type="hidden" name="project" value="{{$.Data.Project}}"><input type="hidden" name="dir" value="{{$.Data.Dir}}">
+        <input type="hidden" name="service" value="{{$s.Service}}">
+        <button type="submit">Roll back to {{$s.RollbackImage}}</button> <span class="hint">replaced {{when $s.RollbackAt}}</span></form>{{end}}
+      {{if not $s.Running}}<span class="hint">not running</span>{{end}}
+    </td>
+  </tr>
+  {{else}}<tr><td colspan="5" class="hint">The stack has no services with an image.</td></tr>{{end}}
+</table></div>
+{{end}}
+{{end}}

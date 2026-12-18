@@ -77,7 +77,7 @@ func TestEveryFileOperationTakesItsParameters(t *testing.T) {
 		}
 		return true
 	}
-	for _, c := range []struct{ path, method string }{{"/api/v1/stack-files", "get"}, {"/api/v1/stack-file", "get"}, {"/api/v1/logs", "get"}} {
+	for _, c := range []struct{ path, method string }{{"/api/v1/stack-files", "get"}, {"/api/v1/stack-file", "get"}, {"/api/v1/stack-updates", "get"}, {"/api/v1/logs", "get"}} {
 		var names []string
 		for _, p := range doc.Paths[c.path][c.method].Parameters {
 			names = append(names, p.Name)
@@ -93,6 +93,8 @@ func TestEveryFileOperationTakesItsParameters(t *testing.T) {
 		{"/api/v1/stack-file/preview", "post", []string{"host", "project", "dir", "file", "content"}},
 		{"/api/v1/stack-file", "put", []string{"host", "project", "dir", "file", "content", "base_hash", "apply", "plan", "confirmed"}},
 		{"/api/v1/stack-apply", "post", []string{"host", "project", "dir", "plan", "confirmed"}},
+		{"/api/v1/stack-update", "post", []string{"host", "project", "dir", "service", "plan", "use_tag", "confirmed"}},
+		{"/api/v1/stack-rollback", "post", []string{"host", "project", "dir", "service"}},
 	} {
 		ref := doc.Paths[c.path][c.method].RequestBody.Content["application/json"].Schema.Ref
 		var names []string
@@ -136,6 +138,11 @@ func TestFileOperationsAskForTheScopesThatMatter(t *testing.T) {
 		{"save with exec", exec, "PUT", "/api/v1/stack-file", save, 404},
 		{"apply with write", write, "POST", "/api/v1/stack-apply", `{"host":"nope","project":"p","dir":"/d","plan":"x"}`, 403},
 		{"apply with exec", exec, "POST", "/api/v1/stack-apply", `{"host":"nope","project":"p","dir":"/d","plan":"x"}`, 404},
+		{"check updates with read", read, "GET", "/api/v1/stack-updates?host=nope&project=p&dir=/d", "", 404},
+		{"update with write", write, "POST", "/api/v1/stack-update", `{"host":"nope","project":"p","dir":"/d","service":"s","plan":"x"}`, 403},
+		{"update with exec", exec, "POST", "/api/v1/stack-update", `{"host":"nope","project":"p","dir":"/d","service":"s","plan":"x"}`, 404},
+		{"rollback with write", write, "POST", "/api/v1/stack-rollback", `{"host":"nope","project":"p","dir":"/d","service":"s"}`, 403},
+		{"rollback with exec", exec, "POST", "/api/v1/stack-rollback", `{"host":"nope","project":"p","dir":"/d","service":"s"}`, 404},
 	} {
 		if got := call(c.secret, c.method, c.path, c.body); got != c.want {
 			t.Errorf("%s = %d, want %d", c.name, got, c.want)

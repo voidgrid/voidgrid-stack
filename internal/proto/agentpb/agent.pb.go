@@ -35,20 +35,27 @@ const (
 	// Recreate the services whose configuration differs from what runs, and
 	// only those. Needs the plan that was reviewed.
 	Action_ACTION_APPLY Action = 8
+	// Pull one service's image and recreate it, going back to the image it ran if
+	// the new one does not come up healthy. Needs the plan that was reviewed.
+	Action_ACTION_UPDATE Action = 9
+	// Go back to the image the last update of the service replaced.
+	Action_ACTION_ROLLBACK Action = 10
 )
 
 // Enum value maps for Action.
 var (
 	Action_name = map[int32]string{
-		0: "ACTION_UNSPECIFIED",
-		1: "ACTION_UP",
-		2: "ACTION_DOWN",
-		3: "ACTION_STOP",
-		4: "ACTION_START",
-		5: "ACTION_RESTART",
-		6: "ACTION_PULL",
-		7: "ACTION_REDEPLOY",
-		8: "ACTION_APPLY",
+		0:  "ACTION_UNSPECIFIED",
+		1:  "ACTION_UP",
+		2:  "ACTION_DOWN",
+		3:  "ACTION_STOP",
+		4:  "ACTION_START",
+		5:  "ACTION_RESTART",
+		6:  "ACTION_PULL",
+		7:  "ACTION_REDEPLOY",
+		8:  "ACTION_APPLY",
+		9:  "ACTION_UPDATE",
+		10: "ACTION_ROLLBACK",
 	}
 	Action_value = map[string]int32{
 		"ACTION_UNSPECIFIED": 0,
@@ -60,6 +67,8 @@ var (
 		"ACTION_PULL":        6,
 		"ACTION_REDEPLOY":    7,
 		"ACTION_APPLY":       8,
+		"ACTION_UPDATE":      9,
+		"ACTION_ROLLBACK":    10,
 	}
 )
 
@@ -634,7 +643,10 @@ type StartJobRequest struct {
 	Plan string `protobuf:"bytes,6,opt,name=plan,proto3" json:"plan,omitempty"`
 	// For ACTION_APPLY: the caller has confirmed what the plan warns of, which
 	// for the agent means the variables that are not set.
-	Confirmed     bool `protobuf:"varint,7,opt,name=confirmed,proto3" json:"confirmed,omitempty"`
+	Confirmed bool `protobuf:"varint,7,opt,name=confirmed,proto3" json:"confirmed,omitempty"`
+	// For ACTION_UPDATE: take the newer tag, editing the compose file, instead of
+	// pulling the image the tag now points to.
+	UseTag        bool `protobuf:"varint,8,opt,name=use_tag,json=useTag,proto3" json:"use_tag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -714,6 +726,13 @@ func (x *StartJobRequest) GetPlan() string {
 func (x *StartJobRequest) GetConfirmed() bool {
 	if x != nil {
 		return x.Confirmed
+	}
+	return false
+}
+
+func (x *StartJobRequest) GetUseTag() bool {
+	if x != nil {
+		return x.UseTag
 	}
 	return false
 }
@@ -1770,6 +1789,258 @@ func (*RenewCertificateResponse) Descriptor() ([]byte, []int) {
 	return file_agent_proto_rawDescGZIP(), []int{24}
 }
 
+type CheckUpdatesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Dir           string                 `protobuf:"bytes,2,opt,name=dir,proto3" json:"dir,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckUpdatesRequest) Reset() {
+	*x = CheckUpdatesRequest{}
+	mi := &file_agent_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckUpdatesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckUpdatesRequest) ProtoMessage() {}
+
+func (x *CheckUpdatesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckUpdatesRequest.ProtoReflect.Descriptor instead.
+func (*CheckUpdatesRequest) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *CheckUpdatesRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *CheckUpdatesRequest) GetDir() string {
+	if x != nil {
+		return x.Dir
+	}
+	return ""
+}
+
+type UpdateInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Service       string                 `protobuf:"bytes,1,opt,name=service,proto3" json:"service,omitempty"`
+	Image         string                 `protobuf:"bytes,2,opt,name=image,proto3" json:"image,omitempty"`   // as the files give it
+	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"` // current, digest, pulled, skipped or unknown
+	Why           string                 `protobuf:"bytes,4,opt,name=why,proto3" json:"why,omitempty"`       // for skipped and unknown, and for a tag that cannot be taken
+	RemoteDigest  string                 `protobuf:"bytes,5,opt,name=remote_digest,json=remoteDigest,proto3" json:"remote_digest,omitempty"`
+	LocalDigest   string                 `protobuf:"bytes,6,opt,name=local_digest,json=localDigest,proto3" json:"local_digest,omitempty"`
+	NewTag        string                 `protobuf:"bytes,7,opt,name=new_tag,json=newTag,proto3" json:"new_tag,omitempty"`                       // a later version of the tag, if there is one
+	MajorJump     bool                   `protobuf:"varint,8,opt,name=major_jump,json=majorJump,proto3" json:"major_jump,omitempty"`             // the first part of the version changes
+	TagFile       string                 `protobuf:"bytes,9,opt,name=tag_file,json=tagFile,proto3" json:"tag_file,omitempty"`                    // the file whose image line would be edited, if it can be
+	Plan          string                 `protobuf:"bytes,10,opt,name=plan,proto3" json:"plan,omitempty"`                                        // names this update, for the status's own action
+	TagPlan       string                 `protobuf:"bytes,11,opt,name=tag_plan,json=tagPlan,proto3" json:"tag_plan,omitempty"`                   // names the update to new_tag
+	Running       bool                   `protobuf:"varint,12,opt,name=running,proto3" json:"running,omitempty"`                                 // the service has a running container: only those are updated
+	RollbackImage string                 `protobuf:"bytes,13,opt,name=rollback_image,json=rollbackImage,proto3" json:"rollback_image,omitempty"` // what the last update replaced, if it can be gone back to
+	RollbackAt    int64                  `protobuf:"varint,14,opt,name=rollback_at,json=rollbackAt,proto3" json:"rollback_at,omitempty"`         // unix seconds
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateInfo) Reset() {
+	*x = UpdateInfo{}
+	mi := &file_agent_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateInfo) ProtoMessage() {}
+
+func (x *UpdateInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateInfo.ProtoReflect.Descriptor instead.
+func (*UpdateInfo) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *UpdateInfo) GetService() string {
+	if x != nil {
+		return x.Service
+	}
+	return ""
+}
+
+func (x *UpdateInfo) GetImage() string {
+	if x != nil {
+		return x.Image
+	}
+	return ""
+}
+
+func (x *UpdateInfo) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *UpdateInfo) GetWhy() string {
+	if x != nil {
+		return x.Why
+	}
+	return ""
+}
+
+func (x *UpdateInfo) GetRemoteDigest() string {
+	if x != nil {
+		return x.RemoteDigest
+	}
+	return ""
+}
+
+func (x *UpdateInfo) GetLocalDigest() string {
+	if x != nil {
+		return x.LocalDigest
+	}
+	return ""
+}
+
+func (x *UpdateInfo) GetNewTag() string {
+	if x != nil {
+		return x.NewTag
+	}
+	return ""
+}
+
+func (x *UpdateInfo) GetMajorJump() bool {
+	if x != nil {
+		return x.MajorJump
+	}
+	return false
+}
+
+func (x *UpdateInfo) GetTagFile() string {
+	if x != nil {
+		return x.TagFile
+	}
+	return ""
+}
+
+func (x *UpdateInfo) GetPlan() string {
+	if x != nil {
+		return x.Plan
+	}
+	return ""
+}
+
+func (x *UpdateInfo) GetTagPlan() string {
+	if x != nil {
+		return x.TagPlan
+	}
+	return ""
+}
+
+func (x *UpdateInfo) GetRunning() bool {
+	if x != nil {
+		return x.Running
+	}
+	return false
+}
+
+func (x *UpdateInfo) GetRollbackImage() string {
+	if x != nil {
+		return x.RollbackImage
+	}
+	return ""
+}
+
+func (x *UpdateInfo) GetRollbackAt() int64 {
+	if x != nil {
+		return x.RollbackAt
+	}
+	return 0
+}
+
+type CheckUpdatesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Services      []*UpdateInfo          `protobuf:"bytes,1,rep,name=services,proto3" json:"services,omitempty"`
+	StackState    string                 `protobuf:"bytes,2,opt,name=stack_state,json=stackState,proto3" json:"stack_state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckUpdatesResponse) Reset() {
+	*x = CheckUpdatesResponse{}
+	mi := &file_agent_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckUpdatesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckUpdatesResponse) ProtoMessage() {}
+
+func (x *CheckUpdatesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckUpdatesResponse.ProtoReflect.Descriptor instead.
+func (*CheckUpdatesResponse) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *CheckUpdatesResponse) GetServices() []*UpdateInfo {
+	if x != nil {
+		return x.Services
+	}
+	return nil
+}
+
+func (x *CheckUpdatesResponse) GetStackState() string {
+	if x != nil {
+		return x.StackState
+	}
+	return ""
+}
+
 var File_agent_proto protoreflect.FileDescriptor
 
 const file_agent_proto_rawDesc = "" +
@@ -1815,7 +2086,7 @@ const file_agent_proto_rawDesc = "" +
 	"\x06health\x18\x04 \x01(\tR\x06health\x12\x1b\n" +
 	"\texit_code\x18\x05 \x01(\x05R\bexitCode\x12\x16\n" +
 	"\x06status\x18\x06 \x01(\tR\x06status\x12\x12\n" +
-	"\x04idle\x18\a \x01(\bR\x04idle\"\xdd\x01\n" +
+	"\x04idle\x18\a \x01(\bR\x04idle\"\xf6\x01\n" +
 	"\x0fStartJobRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x10\n" +
 	"\x03dir\x18\x02 \x01(\tR\x03dir\x126\n" +
@@ -1823,7 +2094,8 @@ const file_agent_proto_rawDesc = "" +
 	"\aservice\x18\x04 \x01(\tR\aservice\x12\x1a\n" +
 	"\bprofiles\x18\x05 \x03(\tR\bprofiles\x12\x12\n" +
 	"\x04plan\x18\x06 \x01(\tR\x04plan\x12\x1c\n" +
-	"\tconfirmed\x18\a \x01(\bR\tconfirmed\")\n" +
+	"\tconfirmed\x18\a \x01(\bR\tconfirmed\x12\x17\n" +
+	"\ause_tag\x18\b \x01(\bR\x06useTag\")\n" +
 	"\x10StartJobResponse\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"I\n" +
 	"\x0fWatchJobRequest\x12\x15\n" +
@@ -1898,7 +2170,33 @@ const file_agent_proto_rawDesc = "" +
 	"\x17RenewCertificateRequest\x12\x19\n" +
 	"\bcert_der\x18\x01 \x01(\fR\acertDer\x12\x15\n" +
 	"\x06ca_der\x18\x02 \x01(\fR\x05caDer\"\x1a\n" +
-	"\x18RenewCertificateResponse*\xaf\x01\n" +
+	"\x18RenewCertificateResponse\"A\n" +
+	"\x13CheckUpdatesRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x10\n" +
+	"\x03dir\x18\x02 \x01(\tR\x03dir\"\x92\x03\n" +
+	"\n" +
+	"UpdateInfo\x12\x18\n" +
+	"\aservice\x18\x01 \x01(\tR\aservice\x12\x14\n" +
+	"\x05image\x18\x02 \x01(\tR\x05image\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x10\n" +
+	"\x03why\x18\x04 \x01(\tR\x03why\x12#\n" +
+	"\rremote_digest\x18\x05 \x01(\tR\fremoteDigest\x12!\n" +
+	"\flocal_digest\x18\x06 \x01(\tR\vlocalDigest\x12\x17\n" +
+	"\anew_tag\x18\a \x01(\tR\x06newTag\x12\x1d\n" +
+	"\n" +
+	"major_jump\x18\b \x01(\bR\tmajorJump\x12\x19\n" +
+	"\btag_file\x18\t \x01(\tR\atagFile\x12\x12\n" +
+	"\x04plan\x18\n" +
+	" \x01(\tR\x04plan\x12\x19\n" +
+	"\btag_plan\x18\v \x01(\tR\atagPlan\x12\x18\n" +
+	"\arunning\x18\f \x01(\bR\arunning\x12%\n" +
+	"\x0erollback_image\x18\r \x01(\tR\rrollbackImage\x12\x1f\n" +
+	"\vrollback_at\x18\x0e \x01(\x03R\n" +
+	"rollbackAt\"w\n" +
+	"\x14CheckUpdatesResponse\x12>\n" +
+	"\bservices\x18\x01 \x03(\v2\".voidgridstack.agent.v1.UpdateInfoR\bservices\x12\x1f\n" +
+	"\vstack_state\x18\x02 \x01(\tR\n" +
+	"stackState*\xd7\x01\n" +
 	"\x06Action\x12\x16\n" +
 	"\x12ACTION_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tACTION_UP\x10\x01\x12\x0f\n" +
@@ -1908,7 +2206,10 @@ const file_agent_proto_rawDesc = "" +
 	"\x0eACTION_RESTART\x10\x05\x12\x0f\n" +
 	"\vACTION_PULL\x10\x06\x12\x13\n" +
 	"\x0fACTION_REDEPLOY\x10\a\x12\x10\n" +
-	"\fACTION_APPLY\x10\b2\xc4\a\n" +
+	"\fACTION_APPLY\x10\b\x12\x11\n" +
+	"\rACTION_UPDATE\x10\t\x12\x13\n" +
+	"\x0fACTION_ROLLBACK\x10\n" +
+	"2\xaf\b\n" +
 	"\x05Agent\x12Q\n" +
 	"\x04Ping\x12#.voidgridstack.agent.v1.PingRequest\x1a$.voidgridstack.agent.v1.PingResponse\x12c\n" +
 	"\n" +
@@ -1919,7 +2220,8 @@ const file_agent_proto_rawDesc = "" +
 	"\tListFiles\x12(.voidgridstack.agent.v1.ListFilesRequest\x1a).voidgridstack.agent.v1.ListFilesResponse\x12Y\n" +
 	"\bReadFile\x12#.voidgridstack.agent.v1.FileRequest\x1a(.voidgridstack.agent.v1.ReadFileResponse\x12d\n" +
 	"\vPreviewFile\x12(.voidgridstack.agent.v1.WriteFileRequest\x1a+.voidgridstack.agent.v1.PreviewFileResponse\x12`\n" +
-	"\tWriteFile\x12(.voidgridstack.agent.v1.WriteFileRequest\x1a).voidgridstack.agent.v1.WriteFileResponse\x12u\n" +
+	"\tWriteFile\x12(.voidgridstack.agent.v1.WriteFileRequest\x1a).voidgridstack.agent.v1.WriteFileResponse\x12i\n" +
+	"\fCheckUpdates\x12+.voidgridstack.agent.v1.CheckUpdatesRequest\x1a,.voidgridstack.agent.v1.CheckUpdatesResponse\x12u\n" +
 	"\x10RenewCertificate\x12/.voidgridstack.agent.v1.RenewCertificateRequest\x1a0.voidgridstack.agent.v1.RenewCertificateResponseB;Z9github.com/voidgrid/voidgrid-stack/internal/proto/agentpbb\x06proto3"
 
 var (
@@ -1935,7 +2237,7 @@ func file_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_agent_proto_goTypes = []any{
 	(Action)(0),                      // 0: voidgridstack.agent.v1.Action
 	(*PingRequest)(nil),              // 1: voidgridstack.agent.v1.PingRequest
@@ -1963,6 +2265,9 @@ var file_agent_proto_goTypes = []any{
 	(*WriteFileResponse)(nil),        // 23: voidgridstack.agent.v1.WriteFileResponse
 	(*RenewCertificateRequest)(nil),  // 24: voidgridstack.agent.v1.RenewCertificateRequest
 	(*RenewCertificateResponse)(nil), // 25: voidgridstack.agent.v1.RenewCertificateResponse
+	(*CheckUpdatesRequest)(nil),      // 26: voidgridstack.agent.v1.CheckUpdatesRequest
+	(*UpdateInfo)(nil),               // 27: voidgridstack.agent.v1.UpdateInfo
+	(*CheckUpdatesResponse)(nil),     // 28: voidgridstack.agent.v1.CheckUpdatesResponse
 }
 var file_agent_proto_depIdxs = []int32{
 	3,  // 0: voidgridstack.agent.v1.PingResponse.stack_dirs:type_name -> voidgridstack.agent.v1.StackDir
@@ -1973,31 +2278,34 @@ var file_agent_proto_depIdxs = []int32{
 	16, // 5: voidgridstack.agent.v1.ListFilesResponse.files:type_name -> voidgridstack.agent.v1.StackFile
 	16, // 6: voidgridstack.agent.v1.ReadFileResponse.file:type_name -> voidgridstack.agent.v1.StackFile
 	21, // 7: voidgridstack.agent.v1.PreviewFileResponse.services:type_name -> voidgridstack.agent.v1.ServicePlan
-	1,  // 8: voidgridstack.agent.v1.Agent.Ping:input_type -> voidgridstack.agent.v1.PingRequest
-	4,  // 9: voidgridstack.agent.v1.Agent.ListStacks:input_type -> voidgridstack.agent.v1.ListStacksRequest
-	9,  // 10: voidgridstack.agent.v1.Agent.StartJob:input_type -> voidgridstack.agent.v1.StartJobRequest
-	11, // 11: voidgridstack.agent.v1.Agent.WatchJob:input_type -> voidgridstack.agent.v1.WatchJobRequest
-	13, // 12: voidgridstack.agent.v1.Agent.Logs:input_type -> voidgridstack.agent.v1.LogsRequest
-	15, // 13: voidgridstack.agent.v1.Agent.ListFiles:input_type -> voidgridstack.agent.v1.ListFilesRequest
-	18, // 14: voidgridstack.agent.v1.Agent.ReadFile:input_type -> voidgridstack.agent.v1.FileRequest
-	20, // 15: voidgridstack.agent.v1.Agent.PreviewFile:input_type -> voidgridstack.agent.v1.WriteFileRequest
-	20, // 16: voidgridstack.agent.v1.Agent.WriteFile:input_type -> voidgridstack.agent.v1.WriteFileRequest
-	24, // 17: voidgridstack.agent.v1.Agent.RenewCertificate:input_type -> voidgridstack.agent.v1.RenewCertificateRequest
-	2,  // 18: voidgridstack.agent.v1.Agent.Ping:output_type -> voidgridstack.agent.v1.PingResponse
-	5,  // 19: voidgridstack.agent.v1.Agent.ListStacks:output_type -> voidgridstack.agent.v1.ListStacksResponse
-	10, // 20: voidgridstack.agent.v1.Agent.StartJob:output_type -> voidgridstack.agent.v1.StartJobResponse
-	12, // 21: voidgridstack.agent.v1.Agent.WatchJob:output_type -> voidgridstack.agent.v1.JobEvent
-	14, // 22: voidgridstack.agent.v1.Agent.Logs:output_type -> voidgridstack.agent.v1.LogEvent
-	17, // 23: voidgridstack.agent.v1.Agent.ListFiles:output_type -> voidgridstack.agent.v1.ListFilesResponse
-	19, // 24: voidgridstack.agent.v1.Agent.ReadFile:output_type -> voidgridstack.agent.v1.ReadFileResponse
-	22, // 25: voidgridstack.agent.v1.Agent.PreviewFile:output_type -> voidgridstack.agent.v1.PreviewFileResponse
-	23, // 26: voidgridstack.agent.v1.Agent.WriteFile:output_type -> voidgridstack.agent.v1.WriteFileResponse
-	25, // 27: voidgridstack.agent.v1.Agent.RenewCertificate:output_type -> voidgridstack.agent.v1.RenewCertificateResponse
-	18, // [18:28] is the sub-list for method output_type
-	8,  // [8:18] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	27, // 8: voidgridstack.agent.v1.CheckUpdatesResponse.services:type_name -> voidgridstack.agent.v1.UpdateInfo
+	1,  // 9: voidgridstack.agent.v1.Agent.Ping:input_type -> voidgridstack.agent.v1.PingRequest
+	4,  // 10: voidgridstack.agent.v1.Agent.ListStacks:input_type -> voidgridstack.agent.v1.ListStacksRequest
+	9,  // 11: voidgridstack.agent.v1.Agent.StartJob:input_type -> voidgridstack.agent.v1.StartJobRequest
+	11, // 12: voidgridstack.agent.v1.Agent.WatchJob:input_type -> voidgridstack.agent.v1.WatchJobRequest
+	13, // 13: voidgridstack.agent.v1.Agent.Logs:input_type -> voidgridstack.agent.v1.LogsRequest
+	15, // 14: voidgridstack.agent.v1.Agent.ListFiles:input_type -> voidgridstack.agent.v1.ListFilesRequest
+	18, // 15: voidgridstack.agent.v1.Agent.ReadFile:input_type -> voidgridstack.agent.v1.FileRequest
+	20, // 16: voidgridstack.agent.v1.Agent.PreviewFile:input_type -> voidgridstack.agent.v1.WriteFileRequest
+	20, // 17: voidgridstack.agent.v1.Agent.WriteFile:input_type -> voidgridstack.agent.v1.WriteFileRequest
+	26, // 18: voidgridstack.agent.v1.Agent.CheckUpdates:input_type -> voidgridstack.agent.v1.CheckUpdatesRequest
+	24, // 19: voidgridstack.agent.v1.Agent.RenewCertificate:input_type -> voidgridstack.agent.v1.RenewCertificateRequest
+	2,  // 20: voidgridstack.agent.v1.Agent.Ping:output_type -> voidgridstack.agent.v1.PingResponse
+	5,  // 21: voidgridstack.agent.v1.Agent.ListStacks:output_type -> voidgridstack.agent.v1.ListStacksResponse
+	10, // 22: voidgridstack.agent.v1.Agent.StartJob:output_type -> voidgridstack.agent.v1.StartJobResponse
+	12, // 23: voidgridstack.agent.v1.Agent.WatchJob:output_type -> voidgridstack.agent.v1.JobEvent
+	14, // 24: voidgridstack.agent.v1.Agent.Logs:output_type -> voidgridstack.agent.v1.LogEvent
+	17, // 25: voidgridstack.agent.v1.Agent.ListFiles:output_type -> voidgridstack.agent.v1.ListFilesResponse
+	19, // 26: voidgridstack.agent.v1.Agent.ReadFile:output_type -> voidgridstack.agent.v1.ReadFileResponse
+	22, // 27: voidgridstack.agent.v1.Agent.PreviewFile:output_type -> voidgridstack.agent.v1.PreviewFileResponse
+	23, // 28: voidgridstack.agent.v1.Agent.WriteFile:output_type -> voidgridstack.agent.v1.WriteFileResponse
+	28, // 29: voidgridstack.agent.v1.Agent.CheckUpdates:output_type -> voidgridstack.agent.v1.CheckUpdatesResponse
+	25, // 30: voidgridstack.agent.v1.Agent.RenewCertificate:output_type -> voidgridstack.agent.v1.RenewCertificateResponse
+	20, // [20:31] is the sub-list for method output_type
+	9,  // [9:20] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_agent_proto_init() }
@@ -2011,7 +2319,7 @@ func file_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agent_proto_rawDesc), len(file_agent_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   25,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -35,6 +35,27 @@ import (
 type engineLog struct {
 	mu    sync.Mutex
 	calls []string
+	// containers, if set, gives the body of the container list; images gives
+	// the body of an image inspected by name or ID, and anything else is
+	// not found.
+	containers func() string
+	images     map[string]string
+}
+
+func (l *engineLog) image(name string) (string, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	body, ok := l.images[name]
+	return body, ok
+}
+
+func (l *engineLog) listing() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.containers != nil {
+		return l.containers()
+	}
+	return ""
 }
 
 func (l *engineLog) add(call string) {
@@ -77,11 +98,26 @@ func fakeDockerAt(t *testing.T, workdir string, calls *engineLog) string {
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			calls.add(r.Method + " " + r.URL.Path)
+			if strings.HasSuffix(r.URL.Path, "/tag") {
+				w.WriteHeader(http.StatusCreated)
+				return
+			}
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		if name, ok := strings.CutPrefix(r.URL.Path, "/images/"); ok {
+			body, found := calls.image(strings.TrimSuffix(name, "/json"))
+			if !found {
+				http.NotFound(w, r)
+				return
+			}
+			_, _ = w.Write([]byte(body))
+			return
+		}
 		body := `{"Version":"29.0.0"}`
-		if r.URL.Path == "/containers/json" {
+		if listed := calls.listing(); r.URL.Path == "/containers/json" && listed != "" {
+			body = listed
+		} else if r.URL.Path == "/containers/json" {
 			body = `[{"Id":"abc123def4567890","Names":["/web-app-1"],"Image":"nginx","State":"running","Status":"Up 1 hour","Labels":{
 				"com.docker.compose.project":"web","com.docker.compose.service":"app",
 				"com.docker.compose.config-hash":"h-old","com.docker.compose.version":"5.8.1","com.docker.compose.project.working_dir":"` + workdir + `"}}]`
@@ -114,6 +150,13 @@ func newRig(t *testing.T, stackDirs ...string) *rig {
 // newRigAt is newRig with the running stack's directory where the test says.
 func newRigAt(t *testing.T, workdir string, stackDirs ...string) *rig {
 	t.Helper()
+	return newRigWith(t, workdir, nil, nil, stackDirs...)
+}
+
+// newRigWith is newRigAt with the Engine the test sets up and a say in how the
+// agent is made.
+func newRigWith(t *testing.T, workdir string, engine *engineLog, tune func(*agent.Host), stackDirs ...string) *rig {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	dir := t.TempDir()
 	db, err := store.Open(ctx, dir)
@@ -137,7 +180,9 @@ func newRigAt(t *testing.T, workdir string, stackDirs ...string) *rig {
 	served := make(chan error, 1)
 	go func() { served <- reg.Serve(ctx, registerLis) }()
 
-	engine := &engineLog{}
+	if engine == nil {
+		engine = &engineLog{}
+	}
 	agentData := t.TempDir()
 	a, err := agent.Load(agentData)
 	if err != nil {
@@ -145,7 +190,11 @@ func newRigAt(t *testing.T, workdir string, stackDirs ...string) *rig {
 	}
 	agentLis := listen(t)
 	compose := &fakeCompose{}
-	grpcServer := a.Server(agent.Host{DockerSocket: fakeDockerAt(t, workdir, engine), StackDirs: stackDirs, Compose: compose})
+	host := agent.Host{DockerSocket: fakeDockerAt(t, workdir, engine), StackDirs: stackDirs, Compose: compose}
+	if tune != nil {
+		tune(&host)
+	}
+	grpcServer := a.Server(host)
 	var r *rig
 	go func() {
 		if err := grpcServer.Serve(agentLis); err != nil {
@@ -336,9 +385,15 @@ type fakeCompose struct {
 	defined  []string
 	uses     map[string][]string
 	version  string
+	config   string // what Config returns, if set
 }
 
 func (f *fakeCompose) Config(context.Context, stacks.Query) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.config != "" {
+		return []byte(f.config), nil
+	}
 	return []byte(`{"name":"web","services":{"app":{"image":"nginx"},"db":{"image":"postgres"}}}`), nil
 }
 

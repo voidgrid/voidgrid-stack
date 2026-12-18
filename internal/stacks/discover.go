@@ -173,7 +173,7 @@ func list(label string) []string {
 }
 
 func container(c docker.Container) Container {
-	out := Container{ID: c.ID, Image: c.Image, State: c.State, Status: c.Status, ConfigHash: c.Labels[labelHash], ComposeVersion: c.Labels[labelVersion]}
+	out := Container{ID: c.ID, Image: c.Image, ImageID: c.ImageID, State: c.State, Status: c.Status, ConfigHash: c.Labels[labelHash], ComposeVersion: c.Labels[labelVersion]}
 	if len(c.Names) > 0 {
 		out.Name = strings.TrimPrefix(c.Names[0], "/")
 	}
