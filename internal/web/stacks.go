@@ -36,6 +36,9 @@ type stackData struct {
 	UpdatesURL     string
 	ServiceLogs    map[string]string
 	Files          stackFilesData
+	// Waivers holds those that no longer cover anything: expired, or nothing
+	// they cover is found now. The active ones are with the waived findings.
+	Waivers []fleet.WaiverView
 }
 
 func (u *ui) stacks(w http.ResponseWriter, r *http.Request) {
@@ -111,10 +114,18 @@ func (u *ui) stack(w http.ResponseWriter, r *http.Request) {
 		if h.Online {
 			files = u.filesFor(r, h.Host.ID, s)
 		}
+		var idle []fleet.WaiverView
+		if views, err := u.fleet.WaiversOf(r.Context(), h.Host.ID, s.Dir, s.Project); err == nil {
+			for _, v := range views {
+				if v.Status != fleet.WaiverActive {
+					idle = append(idle, v)
+				}
+			}
+		}
 		u.render(w, r, http.StatusOK, "stack", page{Title: s.Project, Nav: "stacks", Data: stackData{
 			Host: h, Stack: s, Actions: buttons(h.Host.ID, s), ServiceActions: serviceButtons(h.Host.ID, s), Profiles: strings.Join(s.Profiles, ", "),
 			LogsURL: logsURL(h.Host.ID, s, ""), UpdatesURL: updatesURL(h.Host.ID, s.Project, s.Dir), ServiceLogs: serviceLogs(h.Host.ID, s),
-			Files: files,
+			Files: files, Waivers: idle,
 		}})
 	}
 }

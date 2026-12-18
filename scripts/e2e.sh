@@ -451,6 +451,41 @@ curl -sS --fail -b "$T/jar" "$WEB/stack?$ups_url" | grep '/stack/updates?' >/dev
 docker rm -f "$PROJECT-registry" >/dev/null
 (cd "$UPD" && docker compose down --timeout 1) >/dev/null 2>&1
 
+step "rules: findings from real compose config, a waiver, an edit, an invalid expression"
+RWEB="$T/stacks/$PROJECT-web"
+rule_q="host=$host&project=$PROJECT-web&dir=$RWEB"
+findings() { api GET /api/v1/stacks | field '" ".join(sorted(f["rule"]+":"+f.get("subject","") for s in d["hosts"][0]["stacks"] if s["dir"].endswith("-web") for f in s.get("findings",[])))'; }
+has_user_finding() { grep -q 'user-1000:app' <<<"$(findings)"; }
+wait_for 30 "findings for the web stack (last: $(findings))" has_user_finding
+grep -q 'cap-drop:app' <<<"$(findings)" || die "the missing cap_drop was not found: $(findings)"
+grep -q 'static-ip:app' <<<"$(findings)" || die "the missing static IP was not found: $(findings)"
+if api GET /api/v1/stacks | grep -q "$PROJECT-registry-secret"; then die "a value left the host in a finding"; fi
+curl -sS --fail -b "$T/jar" "$WEB/stack?$rule_q" | grep 'action="/stack/waive"' >/dev/null || die "the stack page lacks the waive form"
+curl -sS --fail -b "$T/jar" "$WEB/rules" | grep 'user-1000' >/dev/null || die "the Rules page lacks the starter rules"
+
+# An invalid expression is refused; a valid one is saved.
+code=$(curl -sS -o /dev/null -w '%{http_code}' -b "$T/jar" -X PUT -H 'Content-Type: application/json' -d '{"title":"t","scope":"service","check":"service.","message":"m","enabled":true}' "$WEB/api/v1/rules/e2e-bad")
+[ "$code" = 422 ] || die "an expression that does not compile gave $code, want 422"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -b "$T/jar" -X PUT -H 'Content-Type: application/json' -d '{"title":"t","scope":"service","check":"1 + 1","message":"m","enabled":true}' "$WEB/api/v1/rules/e2e-bad")
+[ "$code" = 422 ] || die "an expression that is not true or false gave $code, want 422"
+api PUT /api/v1/rules/e2e-mine '{"title":"E2E","scope":"service","check":"!has(service.healthcheck)","message":"has a healthcheck","enabled":true}' >/dev/null
+has_mine() { grep -q 'e2e-mine:app' <<<"$(findings)"; }
+wait_for 30 "the new rule's finding (last: $(findings))" has_mine
+
+# Waive one service: the finding moves; removing the waiver brings it back.
+wv=$(api POST /api/v1/waivers "{\"host\":\"$host\",\"project\":\"$PROJECT-web\",\"dir\":\"$RWEB\",\"rule\":\"e2e-mine\",\"service\":\"app\",\"reason\":\"e2e\"}")
+wid=$(field 'd["id"]' <<<"$wv")
+! has_mine || die "a waived finding still counts"
+api GET "/api/v1/stacks" | grep '"reason":"e2e"' >/dev/null || die "the waived finding is not listed with its reason"
+api GET "/api/v1/audit" | grep 'waiver.created' >/dev/null || die "the waiver was not audited"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $readonly_token" -X POST -H 'Content-Type: application/json' -d "{\"host\":\"$host\",\"project\":\"$PROJECT-web\",\"dir\":\"$RWEB\",\"rule\":\"e2e-mine\",\"reason\":\"x\"}" "$WEB/api/v1/waivers")
+[ "$code" = 403 ] || die "waiving with a read-only token gave $code, want 403"
+api DELETE "/api/v1/waivers/$wid" >/dev/null
+has_mine || die "removing the waiver did not bring the finding back"
+api DELETE /api/v1/rules/e2e-mine >/dev/null
+gone() { ! has_mine; }
+wait_for 30 "the deleted rule's findings to go" gone
+
 step "both restart and find each other again"
 before=$(api GET /api/v1/hosts | field 'd["hosts"][0]["last_seen"]')
 compose restart >/dev/null 2>&1

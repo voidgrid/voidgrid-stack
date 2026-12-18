@@ -213,3 +213,30 @@ func (t *tailWriter) Write(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+// LogConfig is how a container keeps its logs.
+type LogConfig struct {
+	Driver  string
+	Options map[string]string
+}
+
+// ContainerLogConfig returns the logging a container was made with: its driver
+// and the options Docker applied, whether they came from the container or from
+// the host's default.
+func (c *Client) ContainerLogConfig(ctx context.Context, id string) (LogConfig, error) {
+	if !containerID.MatchString(id) {
+		return LogConfig{}, fmt.Errorf("not a container ID: %q", id)
+	}
+	var info struct {
+		HostConfig struct {
+			LogConfig struct {
+				Type   string
+				Config map[string]string
+			}
+		}
+	}
+	if err := c.get(ctx, "/containers/"+id+"/json", &info); err != nil {
+		return LogConfig{}, err
+	}
+	return LogConfig{Driver: info.HostConfig.LogConfig.Type, Options: info.HostConfig.LogConfig.Config}, nil
+}

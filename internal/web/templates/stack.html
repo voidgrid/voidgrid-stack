@@ -34,6 +34,60 @@
   </table>
 </div>
 
+{{if .Stack.Findings}}
+<h2>Warnings</h2>
+<div class="card"><table>
+  <tr><th>Rule</th><th>Where</th><th>Finding</th><th>Waive</th></tr>
+  {{range .Stack.Findings}}
+  <tr>
+    <td title="{{.Rule}}">{{.Title}}</td>
+    <td>{{if .Subject}}{{.Subject}}{{else}}<span class="hint">the stack</span>{{end}}</td>
+    <td>{{.Message}}</td>
+    <td><form method="post" action="/stack/waive" class="row">
+      <input type="hidden" name="host" value="{{$.Data.Host.Host.ID}}"><input type="hidden" name="project" value="{{$.Data.Stack.Project}}"><input type="hidden" name="dir" value="{{$.Data.Stack.Dir}}">
+      <input type="hidden" name="rule" value="{{.Rule}}"><input type="hidden" name="service" value="{{.Subject}}">
+      <input name="reason" placeholder="why this is needed" size="26" maxlength="500" required>
+      <input name="expires" type="date" title="until (optional)">
+      <button type="submit" class="plain">Waive</button></form></td>
+  </tr>
+  {{end}}
+</table></div>
+{{end}}
+{{if .Stack.Waived}}
+<h2>Waived</h2>
+<div class="card"><table>
+  <tr><th>Rule</th><th>Where</th><th>Reason</th><th>By</th><th>Until</th><th></th></tr>
+  {{range .Stack.Waived}}
+  <tr>
+    <td title="{{.Rule}}">{{.Title}}</td>
+    <td>{{if .Subject}}{{.Subject}}{{else}}<span class="hint">the stack</span>{{end}}</td>
+    <td>{{.Reason}}</td><td class="hint">{{.Actor}}, {{when .WaivedAt}}</td>
+    <td>{{if .ExpiresAt}}{{when .ExpiresAt}}{{else}}<span class="hint">no end</span>{{end}}</td>
+    <td><form method="post" action="/stack/unwaive">
+      <input type="hidden" name="host" value="{{$.Data.Host.Host.ID}}"><input type="hidden" name="project" value="{{$.Data.Stack.Project}}"><input type="hidden" name="dir" value="{{$.Data.Stack.Dir}}">
+      <input type="hidden" name="id" value="{{.WaiverID}}"><button type="submit" class="plain">Remove</button></form></td>
+  </tr>
+  {{end}}
+</table></div>
+{{end}}
+{{if .Waivers}}
+<h2>Waivers that do nothing now</h2>
+<div class="card"><table>
+  <tr><th>Rule</th><th>Where</th><th>Reason</th><th>State</th><th></th></tr>
+  {{range .Waivers}}
+  <tr>
+    <td title="{{.Rule}}">{{if .Title}}{{.Title}}{{else}}{{.Rule}}{{end}}</td>
+    <td>{{if .Service}}{{.Service}}{{else}}<span class="hint">the stack</span>{{end}}</td>
+    <td>{{.Reason}}</td>
+    <td>{{if eq .Status "expired"}}<span class="warn">expired {{when .ExpiresAt}}</span>{{else}}<span class="hint">nothing it covers is found now</span>{{end}}</td>
+    <td><form method="post" action="/stack/unwaive">
+      <input type="hidden" name="host" value="{{$.Data.Host.Host.ID}}"><input type="hidden" name="project" value="{{$.Data.Stack.Project}}"><input type="hidden" name="dir" value="{{$.Data.Stack.Dir}}">
+      <input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="plain">Remove</button></form></td>
+  </tr>
+  {{end}}
+</table></div>
+{{end}}
+
 {{if .Files.Files}}
 <h2>Files</h2>
 <div class="card"><table>

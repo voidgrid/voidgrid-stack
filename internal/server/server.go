@@ -15,6 +15,7 @@ import (
 	"github.com/voidgrid/voidgrid-stack/internal/fleet"
 	"github.com/voidgrid/voidgrid-stack/internal/pki"
 	"github.com/voidgrid/voidgrid-stack/internal/registry"
+	"github.com/voidgrid/voidgrid-stack/internal/rules"
 	"github.com/voidgrid/voidgrid-stack/internal/store"
 	"github.com/voidgrid/voidgrid-stack/internal/version"
 	"github.com/voidgrid/voidgrid-stack/internal/web"
@@ -29,6 +30,10 @@ func Run(ctx context.Context, cfg config.Server) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
+	// The rules that come with the program are saved once, then belong to the user.
+	if err := db.SeedRules(ctx, rules.Defaults()); err != nil {
+		return err
+	}
 
 	// The CA signs agents' certificates when they are approved; make it now so
 	// a problem with the data directory shows at the start.

@@ -77,7 +77,7 @@ func TestEveryFileOperationTakesItsParameters(t *testing.T) {
 		}
 		return true
 	}
-	for _, c := range []struct{ path, method string }{{"/api/v1/stack-files", "get"}, {"/api/v1/stack-file", "get"}, {"/api/v1/stack-updates", "get"}, {"/api/v1/log-snapshots", "get"}, {"/api/v1/log-snapshot", "get"}, {"/api/v1/logs", "get"}} {
+	for _, c := range []struct{ path, method string }{{"/api/v1/stack-files", "get"}, {"/api/v1/stack-file", "get"}, {"/api/v1/stack-updates", "get"}, {"/api/v1/log-snapshots", "get"}, {"/api/v1/waivers", "get"}, {"/api/v1/log-snapshot", "get"}, {"/api/v1/logs", "get"}} {
 		var names []string
 		for _, p := range doc.Paths[c.path][c.method].Parameters {
 			names = append(names, p.Name)
@@ -95,6 +95,8 @@ func TestEveryFileOperationTakesItsParameters(t *testing.T) {
 		{"/api/v1/stack-apply", "post", []string{"host", "project", "dir", "plan", "confirmed"}},
 		{"/api/v1/stack-update", "post", []string{"host", "project", "dir", "service", "plan", "use_tag", "confirmed"}},
 		{"/api/v1/stack-rollback", "post", []string{"host", "project", "dir", "service"}},
+		{"/api/v1/waivers", "post", []string{"host", "project", "dir", "rule", "service", "reason", "expires_at"}},
+		{"/api/v1/rules/{id}", "put", []string{"title", "scope", "check", "message", "enabled"}},
 	} {
 		ref := doc.Paths[c.path][c.method].RequestBody.Content["application/json"].Schema.Ref
 		var names []string
@@ -140,6 +142,21 @@ func TestFileOperationsAskForTheScopesThatMatter(t *testing.T) {
 		{"apply with exec", exec, "POST", "/api/v1/stack-apply", `{"host":"nope","project":"p","dir":"/d","plan":"x"}`, 404},
 		{"kept logs with read", read, "GET", "/api/v1/log-snapshots?host=nope&project=p&dir=/d", "", 404},
 		{"read kept logs with read", read, "GET", "/api/v1/log-snapshot?host=nope&project=p&dir=/d&id=x", "", 404},
+		{"rules with read", read, "GET", "/api/v1/rules", "", 200},
+		{"save a rule with read", read, "PUT", "/api/v1/rules/mine", `{"title":"t","scope":"stack","check":"true","message":"m","enabled":true}`, 403},
+		{"save a rule with write", write, "PUT", "/api/v1/rules/mine", `{"title":"t","scope":"stack","check":"true","message":"m","enabled":true}`, 204},
+		{"save a rule that does not compile", write, "PUT", "/api/v1/rules/bad", `{"title":"t","scope":"stack","check":"config.","message":"m","enabled":true}`, 422},
+		{"save a rule that is not boolean", write, "PUT", "/api/v1/rules/bad", `{"title":"t","scope":"stack","check":"1 + 1","message":"m","enabled":true}`, 422},
+		{"delete a rule with read", read, "DELETE", "/api/v1/rules/mine", "", 403},
+		{"delete a rule with write", write, "DELETE", "/api/v1/rules/mine", "", 204},
+		{"delete a rule twice", write, "DELETE", "/api/v1/rules/mine", "", 404},
+		{"restore with read", read, "POST", "/api/v1/rules-restore", "", 403},
+		{"restore with write", write, "POST", "/api/v1/rules-restore", "", 204},
+		{"waivers with read", read, "GET", "/api/v1/waivers?host=nope&project=p&dir=/d", "", 200},
+		{"waive with read", read, "POST", "/api/v1/waivers", `{"host":"nope","project":"p","dir":"/d","rule":"no-ports","reason":"r"}`, 403},
+		{"waive with write", write, "POST", "/api/v1/waivers", `{"host":"nope","project":"p","dir":"/d","rule":"no-ports","reason":"r"}`, 404},
+		{"unwaive with read", read, "DELETE", "/api/v1/waivers/x", "", 403},
+		{"unwaive with write", write, "DELETE", "/api/v1/waivers/x", "", 404},
 		{"check updates with read", read, "GET", "/api/v1/stack-updates?host=nope&project=p&dir=/d", "", 404},
 		{"update with write", write, "POST", "/api/v1/stack-update", `{"host":"nope","project":"p","dir":"/d","service":"s","plan":"x"}`, 403},
 		{"update with exec", exec, "POST", "/api/v1/stack-update", `{"host":"nope","project":"p","dir":"/d","service":"s","plan":"x"}`, 404},

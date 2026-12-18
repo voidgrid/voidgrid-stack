@@ -7,15 +7,17 @@
 {{range $h := .Hosts}}
 <h2>{{$h.Host.Name}} {{if not $h.Online}}<span class="bad">offline</span>{{end}}</h2>
 {{if $h.Error}}<p class="bad">{{$h.Error}}</p>{{end}}
+{{if $h.RuleErrors}}<p class="warn">Rules this host could not evaluate: {{range $h.RuleErrors}}<a href="/rules">{{.Rule}}</a> {{end}}</p>{{end}}
 <div class="card">
   {{if $h.Stacks}}
   <table>
-    <tr><th>Stack</th><th>State</th><th>Running</th><th>Directory</th></tr>
+    <tr><th>Stack</th><th>State</th><th>Running</th><th>Rules</th><th>Directory</th></tr>
     {{range $h.Stacks}}
     <tr>
       <td><a href="/stack?host={{$h.Host.ID}}&project={{.Project}}&dir={{.Dir}}">{{.Project}}</a></td>
       <td><span class="state-{{.State}}">{{.State}}</span>{{if .Error}} <span class="bad">cannot parse</span>{{end}}</td>
       <td>{{template "count" .}}</td>
+      <td>{{if .Findings}}<span class="warn">{{len .Findings}} warning{{if gt (len .Findings) 1}}s{{end}}</span>{{end}}{{if .Waived}} <span class="hint">{{len .Waived}} waived</span>{{end}}</td>
       <td class="hint">{{.Dir}}</td>
     </tr>
     {{end}}

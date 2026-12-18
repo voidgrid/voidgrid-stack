@@ -22,6 +22,9 @@ type hostStacks struct {
 	AsOf   *time.Time  `json:"as_of,omitempty" doc:"when the stacks were last listed"`
 	Error  string      `json:"error,omitempty"`
 	Stacks []stackItem `json:"stacks"`
+	// RuleErrors are rules the host could not evaluate: they say nothing of
+	// its stacks until they are fixed.
+	RuleErrors []fleet.RuleError `json:"rule_errors,omitempty"`
 }
 
 type stacksOutput struct {
@@ -42,7 +45,7 @@ func registerStacks(api huma.API, fl *fleet.Fleet) {
 		out := &stacksOutput{}
 		out.Body.Hosts = []hostStacks{}
 		for _, h := range list {
-			item := hostStacks{ID: h.Host.ID, Name: h.Host.Name, Online: h.Online, Error: h.Error, Stacks: []stackItem{}}
+			item := hostStacks{ID: h.Host.ID, Name: h.Host.Name, Online: h.Online, Error: h.Error, Stacks: []stackItem{}, RuleErrors: h.RuleErrors}
 			if !h.AsOf.IsZero() {
 				item.AsOf = &h.AsOf
 			}

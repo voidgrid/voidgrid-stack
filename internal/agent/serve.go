@@ -54,6 +54,8 @@ type service struct {
 	registry  Registry
 	// recMu guards the records of what updates replaced.
 	recMu sync.Mutex
+	// logCfg remembers how containers keep their logs.
+	logCfg logConfigs
 }
 
 // Server returns the agent's gRPC server.

@@ -18,9 +18,17 @@ import (
 const listTimeout = time.Minute
 
 type listed struct {
-	stacks []stacks.Stack
-	at     time.Time // of the last successful listing
-	err    string    // of the last attempt
+	stacks     []stacks.Stack
+	ruleErrors []RuleError
+	at         time.Time // of the last successful listing
+	err        string    // of the last attempt
+}
+
+// RuleError is a rule the host could not evaluate.
+type RuleError struct {
+	Rule  string `json:"rule"`
+	Title string `json:"title,omitempty"`
+	Error string `json:"error"`
 }
 
 // HostStacks is what one host was last known to run.
@@ -30,6 +38,8 @@ type HostStacks struct {
 	Stacks []stacks.Stack
 	AsOf   time.Time // zero if never listed since the server started
 	Error  string
+	// RuleErrors are rules that were broken when the host last checked.
+	RuleErrors []RuleError
 }
 
 // Stacks returns every host with its stacks, by host name.
@@ -37,6 +47,14 @@ func (f *Fleet) Stacks(ctx context.Context) ([]HostStacks, error) {
 	hosts, err := f.db.Hosts(ctx)
 	if err != nil {
 		return nil, err
+	}
+	ruleSet, err := f.db.Rules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	titles := map[string]string{}
+	for _, r := range ruleSet {
+		titles[r.ID] = r.Title
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -46,13 +64,23 @@ func (f *Fleet) Stacks(ctx context.Context) ([]HostStacks, error) {
 		if err != nil {
 			return nil, err
 		}
+		waivers, err := f.db.Waivers(ctx, h.ID)
+		if err != nil {
+			return nil, err
+		}
 		l := f.listed[h.ID]
 		list := make([]stacks.Stack, len(l.stacks))
 		for i, s := range l.stacks {
 			s.Profiles = profiles[[2]string{s.Dir, s.Project}] // s is a copy
+			s.Findings, s.Waived = applyWaivers(s, titles, waivers, time.Now())
 			list[i] = s
 		}
-		out = append(out, HostStacks{Host: h, Online: Online(h), Stacks: list, AsOf: l.at, Error: l.err})
+		var broken []RuleError
+		for _, e := range l.ruleErrors {
+			e.Title = titles[e.Rule]
+			broken = append(broken, e)
+		}
+		out = append(out, HostStacks{Host: h, Online: Online(h), Stacks: list, AsOf: l.at, Error: l.err, RuleErrors: broken})
 	}
 	return out, nil
 }
@@ -75,7 +103,7 @@ func (f *Fleet) ListAll(ctx context.Context) {
 
 // list keeps the previous stacks when a host cannot be asked.
 func (f *Fleet) list(ctx context.Context, h store.Host) {
-	found, err := f.askStacks(ctx, h)
+	found, broken, err := f.askStacks(ctx, h)
 	if ctx.Err() != nil {
 		return
 	}
@@ -91,27 +119,37 @@ func (f *Fleet) list(ctx context.Context, h store.Host) {
 			l.err = s.Message()
 		}
 	default:
-		l = listed{stacks: found, at: time.Now()}
+		l = listed{stacks: found, ruleErrors: broken, at: time.Now()}
 	}
 	f.listed[h.ID] = l
 }
 
-func (f *Fleet) askStacks(ctx context.Context, h store.Host) ([]stacks.Stack, error) {
+func (f *Fleet) askStacks(ctx context.Context, h store.Host) ([]stacks.Stack, []RuleError, error) {
 	ctx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
+	ruleSet, err := f.db.Rules(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	req := &agentpb.ListStacksRequest{}
+	for _, r := range ruleSet {
+		if r.Enabled {
+			req.Rules = append(req.Rules, &agentpb.Rule{Id: r.ID, Scope: string(r.Scope), Check: r.Check, Message: r.Message})
+		}
+	}
 	var presented []byte
 	conn, err := f.dial(h, &presented)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() {
 		if err := conn.Close(); err != nil {
 			slog.Debug("close the connection to a host", "err", err)
 		}
 	}()
-	res, err := agentpb.NewAgentClient(conn).ListStacks(ctx, &agentpb.ListStacksRequest{})
+	res, err := agentpb.NewAgentClient(conn).ListStacks(ctx, req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := []stacks.Stack{}
 	for _, p := range res.GetStacks() {
@@ -126,7 +164,14 @@ func (f *Fleet) askStacks(ctx context.Context, h store.Host) ([]stacks.Stack, er
 			}
 			s.Service = append(s.Service, svc)
 		}
+		for _, f := range p.GetFindings() {
+			s.Findings = append(s.Findings, stacks.Finding{Rule: f.GetRule(), Subject: f.GetSubject(), Message: f.GetMessage()})
+		}
 		out = append(out, s)
 	}
-	return out, nil
+	var broken []RuleError
+	for _, e := range res.GetRuleErrors() {
+		broken = append(broken, RuleError{Rule: e.GetRule(), Error: e.GetError()})
+	}
+	return out, broken, nil
 }

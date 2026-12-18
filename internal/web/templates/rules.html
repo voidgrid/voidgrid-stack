@@ -1,0 +1,41 @@
+{{define "content"}}
+{{with .Data}}
+<h2>Rules</h2>
+<p class="hint">Each rule is a check in CEL, the Common Expression Language, that is true when a stack complies. Hosts check their stacks against the enabled rules and
+  report only what they find, never values from the stack. A finding is a warning: it never stops anything. Where a rule has to be broken, waive it on the stack's page.</p>
+<p class="hint">A <strong>service</strong> rule sees <code>name</code>, <code>service</code> (its resolved configuration) and <code>config</code>; a <strong>stack</strong> rule sees <code>config</code>;
+  a <strong>files</strong> rule sees <code>files</code> (compose file names) and <code>config</code>; a <strong>container</strong> rule sees <code>container</code>
+  (<code>name</code>, <code>service</code>, <code>log_driver</code>, <code>log_options</code>).</p>
+{{if .Broken}}<div class="alert">These rules could not be evaluated, and say nothing of the stacks until they are fixed:
+  {{range .Broken}}<br><strong>{{.Rule}}</strong> on {{.Host}}: {{.Error}}{{end}}</div>{{end}}
+{{range .Rules}}
+<details class="card">
+  <summary><strong>{{.Title}}</strong> <span class="hint">{{.ID}}, {{.Scope}}</span>{{if not .Enabled}} <span class="warn">off</span>{{end}}{{if .Builtin}} <span class="hint">came with the program</span>{{end}}</summary>
+  <form method="post" action="/rules/save" class="stack-form">
+    <input type="hidden" name="id" value="{{.ID}}">
+    <label>Title <input name="title" value="{{.Title}}" size="50" maxlength="120" required></label>
+    <label>Scope <select name="scope">{{$s := .Scope}}{{range $.Data.Scopes}}<option value="{{.}}"{{if eq . $s}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+    <label>Check <textarea name="check" rows="3" cols="80" maxlength="2000" required spellcheck="false">{{.Check}}</textarea></label>
+    <label>Message <input name="message" value="{{.Message}}" size="70" maxlength="300" required></label>
+    <label class="check"><input type="checkbox" name="enabled" value="yes"{{if .Enabled}} checked{{end}}> On</label>
+    <button type="submit">Save</button>
+  </form>
+  <form method="post" action="/rules/delete"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="danger">Delete</button></form>
+</details>
+{{else}}<div class="card"><p class="empty">No rules.</p></div>{{end}}
+<h3>New rule</h3>
+<form method="post" action="/rules/save" class="card stack-form">
+  <label>Id <input name="id" size="24" maxlength="64" pattern="[a-z0-9][a-z0-9\-]*" placeholder="my-rule" required></label>
+  <label>Title <input name="title" size="50" maxlength="120" required></label>
+  <label>Scope <select name="scope">{{range .Scopes}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>
+  <label>Check <textarea name="check" rows="3" cols="80" maxlength="2000" required spellcheck="false" placeholder="!has(service.ports)"></textarea></label>
+  <label>Message <input name="message" size="70" maxlength="300" required></label>
+  <label class="check"><input type="checkbox" name="enabled" value="yes" checked> On</label>
+  <button type="submit">Add</button>
+</form>
+<form method="post" action="/rules/restore" class="actions">
+  <button type="submit" class="plain">Put the rules that came with the program back as they were made</button>
+  <span class="hint">Your own rules stay.</span>
+</form>
+{{end}}
+{{end}}

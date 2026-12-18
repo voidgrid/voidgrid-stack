@@ -64,6 +64,9 @@ type parsed struct {
 	services []Service
 	err      string
 	until    time.Time
+	// raw is what compose printed. It holds resolved environment values: it
+	// stays in the agent's memory, and only rules are checked against it.
+	raw []byte
 }
 
 // NewFinder returns a Finder for the stack directories.
@@ -262,8 +265,8 @@ func (f *Finder) parse(ctx context.Context, q Query) parsed {
 	return result
 }
 
-// run keeps only names from what compose prints: the rest holds resolved
-// environment values, which stay on the host.
+// run keeps names from what compose prints, and the whole of it only here: the
+// rest holds resolved environment values, which stay on the host.
 func (f *Finder) run(ctx context.Context, q Query) parsed {
 	failed := func(err error) parsed {
 		msg := []rune(err.Error())
@@ -286,7 +289,7 @@ func (f *Finder) run(ctx context.Context, q Query) parsed {
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return failed(fmt.Errorf("compose printed something unreadable: %w", err))
 	}
-	result := parsed{name: out.Name, until: time.Now().Add(keepParsed)}
+	result := parsed{name: out.Name, until: time.Now().Add(keepParsed), raw: raw}
 	for name, s := range out.Services {
 		result.services = append(result.services, Service{Name: name, Image: s.Image, Profiles: s.Profiles})
 	}
@@ -295,7 +298,7 @@ func (f *Finder) run(ctx context.Context, q Query) parsed {
 
 // assemble puts what the files say together with what Docker says.
 func assemble(q Query, p parsed, running map[string][]Container) Stack {
-	s := Stack{Project: cmp.Or(q.Project, p.name, filepath.Base(q.Dir)), Dir: q.Dir, Files: q.Files, Error: p.err, Service: []Service{}, query: q}
+	s := Stack{Project: cmp.Or(q.Project, p.name, filepath.Base(q.Dir)), Dir: q.Dir, Files: q.Files, Error: p.err, Service: []Service{}, query: q, config: p.raw}
 	inFiles := map[string]bool{}
 	for _, svc := range p.services {
 		inFiles[svc.Name] = true

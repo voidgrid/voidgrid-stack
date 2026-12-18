@@ -130,6 +130,9 @@ func (s *Store) DeleteHost(ctx context.Context, id string) (string, error) {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM stack_settings WHERE host_id = ?`, id); err != nil {
 		return "", err
 	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM waivers WHERE host_id = ?`, id); err != nil {
+		return "", err
+	}
 	var name string
 	err := s.db.QueryRowContext(ctx, `DELETE FROM hosts WHERE id = ? RETURNING name`, id).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {

@@ -161,6 +161,7 @@ func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents
 	registerFiles(api, service, fl)
 	registerUpdates(api, service, fl)
 	registerSnapshots(api, fl)
+	registerRules(api, service, fl)
 
 	huma.Get(api, "/api/v1/audit", func(ctx context.Context, in *auditInput) (*auditOutput, error) {
 		events, err := db.Events(ctx, in.Limit)

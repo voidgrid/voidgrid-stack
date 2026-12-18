@@ -63,10 +63,35 @@ message StackDir {
   string error = 4;
 }
 
-message ListStacksRequest {}
+message ListStacksRequest {
+  // The rules to check each stack against. The agent checks them against the
+  // stack as compose resolves it, and sends back only what they found: the
+  // resolved stack holds values that stay on the host.
+  repeated Rule rules = 1;
+}
+
+message Rule {
+  string id = 1;
+  string scope = 2;   // service, stack, files or container
+  string check = 3;   // CEL: true when the stack complies
+  string message = 4;
+}
+
+message Finding {
+  string rule = 1;
+  string subject = 2; // the service, empty for the stack
+  string message = 3;
+}
+
+message RuleError {
+  string rule = 1;
+  string error = 2;
+}
 
 message ListStacksResponse {
   repeated Stack stacks = 1;
+  // Rules that could not be evaluated, once each.
+  repeated RuleError rule_errors = 2;
 }
 
 message Stack {
@@ -75,6 +100,7 @@ message Stack {
   repeated string files = 3;
   string error = 4;
   repeated Service services = 5;
+  repeated Finding findings = 6;
 }
 
 // Only names and images leave the host: resolved configuration holds secrets.

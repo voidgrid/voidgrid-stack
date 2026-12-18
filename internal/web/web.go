@@ -45,7 +45,7 @@ var funcs = template.FuncMap{
 
 var pages = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
-	for _, name := range []string{"hosts", "stacks", "stack", "logs", "edit", "apply", "updates", "snapshot", "containers", "jobs", "job", "confirm", "error", "setup", "signin", "settings", "tokens", "audit"} {
+	for _, name := range []string{"hosts", "stacks", "stack", "logs", "edit", "apply", "updates", "snapshot", "rules", "containers", "jobs", "job", "confirm", "error", "setup", "signin", "settings", "tokens", "audit"} {
 		out[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return out
@@ -90,6 +90,12 @@ func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents
 	mux.HandleFunc("GET /stack/updates", u.updatesPage)
 	mux.HandleFunc("POST /stack/update", u.update)
 	mux.HandleFunc("POST /stack/rollback", u.rollback)
+	mux.HandleFunc("GET /rules", u.rulesPage)
+	mux.HandleFunc("POST /rules/save", u.saveRule)
+	mux.HandleFunc("POST /rules/delete", u.deleteRule)
+	mux.HandleFunc("POST /rules/restore", u.restoreRules)
+	mux.HandleFunc("POST /stack/waive", u.waive)
+	mux.HandleFunc("POST /stack/unwaive", u.unwaive)
 	mux.HandleFunc("GET /containers", u.containers)
 	mux.HandleFunc("POST /jobs", u.startJob)
 	mux.HandleFunc("GET /jobs", u.jobs)

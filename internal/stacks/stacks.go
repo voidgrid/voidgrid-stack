@@ -5,6 +5,7 @@ package stacks
 import (
 	"slices"
 	"strings"
+	"time"
 )
 
 // Stack is one compose project.
@@ -17,7 +18,35 @@ type Stack struct {
 	// Profiles are the compose profiles chosen for it on the server.
 	Profiles []string `json:"profiles,omitempty"`
 
-	query Query // how to run compose for it
+	// Findings are the places the stack breaks a rule, and Waived those it
+	// breaks with a waiver. The server fills them in.
+	Findings []Finding `json:"findings,omitempty"`
+	Waived   []Waived  `json:"waived,omitempty"`
+
+	query  Query  // how to run compose for it
+	config []byte // what compose printed, resolved: stays on the host
+}
+
+// Config is the stack as compose resolved it, with its environment values. It is
+// for checking rules on the host, and never leaves it.
+func (s Stack) Config() []byte { return s.config }
+
+// Finding is a place a rule is not met.
+type Finding struct {
+	Rule    string `json:"rule"`
+	Title   string `json:"title,omitempty"`
+	Subject string `json:"subject,omitempty" doc:"the service, empty for the stack"`
+	Message string `json:"message"`
+}
+
+// Waived is a finding someone has said is on purpose.
+type Waived struct {
+	Finding
+	WaiverID  string     `json:"waiver_id"`
+	Reason    string     `json:"reason"`
+	Actor     string     `json:"actor"`
+	WaivedAt  time.Time  `json:"waived_at"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
 
 // Query is how to run compose for the stack: what the agent found, not what a
