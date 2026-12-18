@@ -102,7 +102,7 @@ cat > "$T/stacks/$PROJECT-web/compose.yaml" <<YAML
 services:
   app:
     image: $IMAGE
-    entrypoint: ["sleep", "600"]
+    entrypoint: ["sh", "-c", "echo e2e-line-one; echo E2E-Line-Two; sleep 600"]
     healthcheck:
       test: ["CMD", "true"]
       interval: 1s
@@ -171,6 +171,38 @@ code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $nox" -
 settled() { ! api GET /api/v1/jobs | field 'any(j["status"]=="running" for j in d["jobs"])' | grep True >/dev/null; }
 wait_for 60 "the restart to end" settled
 curl -sS --fail -b "$T/jar" "$WEB/jobs" | grep 'restart' >/dev/null || die "the Jobs page lacks the job"
+
+step "logs: tail, filter, one service, follow, a stopped stack, read scope, the page and a download"
+logs() { curl -sS --fail -G -b "$T/jar" --data-urlencode "host=$host" --data-urlencode "project=$PROJECT-web" \
+  --data-urlencode "dir=$T/stacks/$PROJECT-web" "$@" "$WEB/api/v1/logs"; }
+has_lines() { logs "$@" | grep e2e-line-one >/dev/null; }
+wait_for 30 "the first log lines" has_lines
+all=$(logs)
+grep -i 'e2e-line-two' <<<"$all" | grep -E '[0-9]{4}-[0-9]{2}-[0-9]{2}T' >/dev/null || die "log lines lack Docker's time: $all"
+[ "$(logs --data-urlencode tail=1 | grep -c .)" = 1 ] || die "tail=1 did not give one line"
+only=$(logs --data-urlencode filter=LINE-TWO)
+grep -i 'e2e-line-two' <<<"$only" >/dev/null && ! grep e2e-line-one <<<"$only" >/dev/null || die "the filter kept the wrong lines: $only"
+logs --data-urlencode service=app --data-urlencode since=1h | grep e2e-line-one >/dev/null || die "one service, since an hour ago, gave no lines"
+[ -z "$(logs --data-urlencode until=1h)" ] || die "logs until an hour ago should be empty"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -G -b "$T/jar" --data-urlencode "host=$host" --data-urlencode "project=$PROJECT-web" \
+  --data-urlencode "dir=$T/stacks/$PROJECT-web" --data-urlencode "service=--all" "$WEB/api/v1/logs")
+[ "$code" = 422 ] || die "a flag as the service gave $code, want 422"
+followed=$(logs --data-urlencode follow=true --max-time 4 2>/dev/null || true)
+grep e2e-line-one <<<"$followed" >/dev/null || die "follow gave no lines"
+run stop; wait_for 30 "the stack to show stopped" state_is stopped
+has_lines || die "a stopped stack's logs were not readable"
+run start; wait_for 30 "the stack to show running" state_is running
+readonly_token=$(api POST /api/v1/tokens '{"name":"read-only","scopes":["read"]}' | field 'd["secret"]')
+code=$(curl -sS -o /dev/null -w '%{http_code}' -G -H "Authorization: Bearer $readonly_token" --data-urlencode "host=$host" \
+  --data-urlencode "project=$PROJECT-web" --data-urlencode "dir=$T/stacks/$PROJECT-web" "$WEB/api/v1/logs")
+[ "$code" = 200 ] || die "a read-only token gave $code for logs, want 200"
+page=$(curl -sS --fail -G -b "$T/jar" --data-urlencode "host=$host" --data-urlencode "project=$PROJECT-web" \
+  --data-urlencode "dir=$T/stacks/$PROJECT-web" "$WEB/stack/logs")
+grep 'id="logs-output"' <<<"$page" >/dev/null || die "the logs page is missing"
+logs --data-urlencode download=true -D "$T/headers" >/dev/null
+grep -i "content-disposition: attachment; filename=\"$PROJECT-web.log\"" "$T/headers" >/dev/null || die "the download has no file name"
+curl -sS --fail -b "$T/jar" "$WEB/stack?host=$host&project=$PROJECT-web&dir=$T/stacks/$PROJECT-web" | grep '/stack/logs?' >/dev/null ||
+  die "the stack page does not link to its logs"
 
 step "both restart and find each other again"
 before=$(api GET /api/v1/hosts | field 'd["hosts"][0]["last_seen"]')

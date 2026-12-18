@@ -7,6 +7,7 @@
 {{if .Host.Online}}
 <div class="actions">
   {{range .Actions}}{{template "action" .}} {{end}}
+  <a class="button" href="{{.LogsURL}}">Logs</a>
 </div>
 {{end}}
 <div class="card">
@@ -18,7 +19,7 @@
       <td>{{$s.Name}}{{if $s.Orphan}} <span class="warn">not in the files</span>{{end}}</td>
       <td>{{$c.Image}}</td><td>{{$c.Name}}</td>
       <td><span class="state-{{$c.Condition}}">{{$c.Condition}}</span></td><td class="hint">{{$c.Status}}</td>
-      <td>{{if $.Data.Host.Online}}{{range index $.Data.ServiceActions $s.Name}}{{template "action" .}} {{end}}{{end}}</td>
+      <td>{{if $.Data.Host.Online}}{{range index $.Data.ServiceActions $s.Name}}{{template "action" .}} {{end}}<a href="{{index $.Data.ServiceLogs $s.Name}}">Logs</a>{{end}}</td>
     </tr>
     {{else}}
     <tr>

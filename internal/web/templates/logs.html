@@ -1,0 +1,29 @@
+{{define "content"}}
+{{with .Data}}
+<h2>Logs {{.Stack.Project}} <span class="hint">on {{.Host}}</span> <span class="state-{{.Stack.State}}">{{.Stack.State}}</span></h2>
+<p class="hint"><a href="{{.Back}}">the stack</a>. Each line starts with the container and Docker's time. A stack that is down
+  has logs only while Docker still has its stopped containers.</p>
+<form class="row" id="logs-form" method="get" action="/stack/logs">
+  <input type="hidden" name="host" value="{{.HostID}}">
+  <input type="hidden" name="project" value="{{.Stack.Project}}">
+  <input type="hidden" name="dir" value="{{.Stack.Dir}}">
+  <label>Service
+    <select name="service">
+      <option value="">all</option>
+      {{$cur := .Service}}{{range .Stack.Service}}<option value="{{.Name}}"{{if eq .Name $cur}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </label>
+  <label>Last lines each <input name="tail" type="number" min="0" max="100000" value="{{.Tail}}" title="0 for all"></label>
+  <label>Since <input name="since" value="{{.Since}}" placeholder="15m, 2h, 1d or a time" size="18"></label>
+  <label>Until <input name="until" value="{{.Until}}" placeholder="now" size="18"></label>
+  <label>Filter <input name="filter" value="{{.Filter}}" placeholder="text in a line" size="22"></label>
+  <label class="check"><input name="follow" type="checkbox" value="1"{{if .Follow}} checked{{end}}> Follow</label>
+  <button type="submit">Show</button>
+  <button class="plain" type="button" id="logs-stop">Stop</button>
+  <a class="button" id="logs-download" href="#">Download</a>
+</form>
+<p class="hint" id="logs-state"></p>
+<pre class="output" id="logs-output" aria-live="off"></pre>
+{{end}}
+{{end}}
+{{define "scripts"}}<script src="/static/logs.js" defer></script>{{end}}

@@ -867,6 +867,171 @@ func (x *JobEvent) GetError() string {
 	return ""
 }
 
+// The stack is named as it was listed, as for a job. Time bounds are Unix
+// nanoseconds; zero means no bound.
+type LogsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Dir           string                 `protobuf:"bytes,2,opt,name=dir,proto3" json:"dir,omitempty"`
+	Service       string                 `protobuf:"bytes,3,opt,name=service,proto3" json:"service,omitempty"` // optional: one service of the stack
+	Profiles      []string               `protobuf:"bytes,4,rep,name=profiles,proto3" json:"profiles,omitempty"`
+	Tail          int32                  `protobuf:"varint,5,opt,name=tail,proto3" json:"tail,omitempty"` // last lines per container; 0 means all
+	SinceUnixNano int64                  `protobuf:"varint,6,opt,name=since_unix_nano,json=sinceUnixNano,proto3" json:"since_unix_nano,omitempty"`
+	UntilUnixNano int64                  `protobuf:"varint,7,opt,name=until_unix_nano,json=untilUnixNano,proto3" json:"until_unix_nano,omitempty"`
+	Follow        bool                   `protobuf:"varint,8,opt,name=follow,proto3" json:"follow,omitempty"`
+	// Only lines that contain this text, ignoring case, are sent.
+	Filter        string `protobuf:"bytes,9,opt,name=filter,proto3" json:"filter,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogsRequest) Reset() {
+	*x = LogsRequest{}
+	mi := &file_agent_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogsRequest) ProtoMessage() {}
+
+func (x *LogsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogsRequest.ProtoReflect.Descriptor instead.
+func (*LogsRequest) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *LogsRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *LogsRequest) GetDir() string {
+	if x != nil {
+		return x.Dir
+	}
+	return ""
+}
+
+func (x *LogsRequest) GetService() string {
+	if x != nil {
+		return x.Service
+	}
+	return ""
+}
+
+func (x *LogsRequest) GetProfiles() []string {
+	if x != nil {
+		return x.Profiles
+	}
+	return nil
+}
+
+func (x *LogsRequest) GetTail() int32 {
+	if x != nil {
+		return x.Tail
+	}
+	return 0
+}
+
+func (x *LogsRequest) GetSinceUnixNano() int64 {
+	if x != nil {
+		return x.SinceUnixNano
+	}
+	return 0
+}
+
+func (x *LogsRequest) GetUntilUnixNano() int64 {
+	if x != nil {
+		return x.UntilUnixNano
+	}
+	return 0
+}
+
+func (x *LogsRequest) GetFollow() bool {
+	if x != nil {
+		return x.Follow
+	}
+	return false
+}
+
+func (x *LogsRequest) GetFilter() string {
+	if x != nil {
+		return x.Filter
+	}
+	return ""
+}
+
+type LogEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whole lines, each ending in a newline.
+	Data []byte `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	// Set on the last event if the logs could not be read to the end.
+	Error         string `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogEvent) Reset() {
+	*x = LogEvent{}
+	mi := &file_agent_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogEvent) ProtoMessage() {}
+
+func (x *LogEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogEvent.ProtoReflect.Descriptor instead.
+func (*LogEvent) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *LogEvent) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *LogEvent) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 type RenewCertificateRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	CertDer []byte                 `protobuf:"bytes,1,opt,name=cert_der,json=certDer,proto3" json:"cert_der,omitempty"`
@@ -878,7 +1043,7 @@ type RenewCertificateRequest struct {
 
 func (x *RenewCertificateRequest) Reset() {
 	*x = RenewCertificateRequest{}
-	mi := &file_agent_proto_msgTypes[12]
+	mi := &file_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -890,7 +1055,7 @@ func (x *RenewCertificateRequest) String() string {
 func (*RenewCertificateRequest) ProtoMessage() {}
 
 func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[12]
+	mi := &file_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -903,7 +1068,7 @@ func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewCertificateRequest.ProtoReflect.Descriptor instead.
 func (*RenewCertificateRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{12}
+	return file_agent_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RenewCertificateRequest) GetCertDer() []byte {
@@ -928,7 +1093,7 @@ type RenewCertificateResponse struct {
 
 func (x *RenewCertificateResponse) Reset() {
 	*x = RenewCertificateResponse{}
-	mi := &file_agent_proto_msgTypes[13]
+	mi := &file_agent_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -940,7 +1105,7 @@ func (x *RenewCertificateResponse) String() string {
 func (*RenewCertificateResponse) ProtoMessage() {}
 
 func (x *RenewCertificateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[13]
+	mi := &file_agent_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -953,7 +1118,7 @@ func (x *RenewCertificateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewCertificateResponse.ProtoReflect.Descriptor instead.
 func (*RenewCertificateResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{13}
+	return file_agent_proto_rawDescGZIP(), []int{15}
 }
 
 var File_agent_proto protoreflect.FileDescriptor
@@ -1019,7 +1184,20 @@ const file_agent_proto_rawDesc = "" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x12\n" +
 	"\x04done\x18\x03 \x01(\bR\x04done\x12\x1b\n" +
 	"\texit_code\x18\x04 \x01(\x05R\bexitCode\x12\x14\n" +
-	"\x05error\x18\x05 \x01(\tR\x05error\"K\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\"\x83\x02\n" +
+	"\vLogsRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x10\n" +
+	"\x03dir\x18\x02 \x01(\tR\x03dir\x12\x18\n" +
+	"\aservice\x18\x03 \x01(\tR\aservice\x12\x1a\n" +
+	"\bprofiles\x18\x04 \x03(\tR\bprofiles\x12\x12\n" +
+	"\x04tail\x18\x05 \x01(\x05R\x04tail\x12&\n" +
+	"\x0fsince_unix_nano\x18\x06 \x01(\x03R\rsinceUnixNano\x12&\n" +
+	"\x0funtil_unix_nano\x18\a \x01(\x03R\runtilUnixNano\x12\x16\n" +
+	"\x06follow\x18\b \x01(\bR\x06follow\x12\x16\n" +
+	"\x06filter\x18\t \x01(\tR\x06filter\"4\n" +
+	"\bLogEvent\x12\x12\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"K\n" +
 	"\x17RenewCertificateRequest\x12\x19\n" +
 	"\bcert_der\x18\x01 \x01(\fR\acertDer\x12\x15\n" +
 	"\x06ca_der\x18\x02 \x01(\fR\x05caDer\"\x1a\n" +
@@ -1032,13 +1210,14 @@ const file_agent_proto_rawDesc = "" +
 	"\fACTION_START\x10\x04\x12\x12\n" +
 	"\x0eACTION_RESTART\x10\x05\x12\x0f\n" +
 	"\vACTION_PULL\x10\x06\x12\x13\n" +
-	"\x0fACTION_REDEPLOY\x10\a2\xee\x03\n" +
+	"\x0fACTION_REDEPLOY\x10\a2\xbf\x04\n" +
 	"\x05Agent\x12Q\n" +
 	"\x04Ping\x12#.voidgridstack.agent.v1.PingRequest\x1a$.voidgridstack.agent.v1.PingResponse\x12c\n" +
 	"\n" +
 	"ListStacks\x12).voidgridstack.agent.v1.ListStacksRequest\x1a*.voidgridstack.agent.v1.ListStacksResponse\x12]\n" +
 	"\bStartJob\x12'.voidgridstack.agent.v1.StartJobRequest\x1a(.voidgridstack.agent.v1.StartJobResponse\x12W\n" +
-	"\bWatchJob\x12'.voidgridstack.agent.v1.WatchJobRequest\x1a .voidgridstack.agent.v1.JobEvent0\x01\x12u\n" +
+	"\bWatchJob\x12'.voidgridstack.agent.v1.WatchJobRequest\x1a .voidgridstack.agent.v1.JobEvent0\x01\x12O\n" +
+	"\x04Logs\x12#.voidgridstack.agent.v1.LogsRequest\x1a .voidgridstack.agent.v1.LogEvent0\x01\x12u\n" +
 	"\x10RenewCertificate\x12/.voidgridstack.agent.v1.RenewCertificateRequest\x1a0.voidgridstack.agent.v1.RenewCertificateResponseB;Z9github.com/voidgrid/voidgrid-stack/internal/proto/agentpbb\x06proto3"
 
 var (
@@ -1054,7 +1233,7 @@ func file_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_agent_proto_goTypes = []any{
 	(Action)(0),                      // 0: voidgridstack.agent.v1.Action
 	(*PingRequest)(nil),              // 1: voidgridstack.agent.v1.PingRequest
@@ -1069,8 +1248,10 @@ var file_agent_proto_goTypes = []any{
 	(*StartJobResponse)(nil),         // 10: voidgridstack.agent.v1.StartJobResponse
 	(*WatchJobRequest)(nil),          // 11: voidgridstack.agent.v1.WatchJobRequest
 	(*JobEvent)(nil),                 // 12: voidgridstack.agent.v1.JobEvent
-	(*RenewCertificateRequest)(nil),  // 13: voidgridstack.agent.v1.RenewCertificateRequest
-	(*RenewCertificateResponse)(nil), // 14: voidgridstack.agent.v1.RenewCertificateResponse
+	(*LogsRequest)(nil),              // 13: voidgridstack.agent.v1.LogsRequest
+	(*LogEvent)(nil),                 // 14: voidgridstack.agent.v1.LogEvent
+	(*RenewCertificateRequest)(nil),  // 15: voidgridstack.agent.v1.RenewCertificateRequest
+	(*RenewCertificateResponse)(nil), // 16: voidgridstack.agent.v1.RenewCertificateResponse
 }
 var file_agent_proto_depIdxs = []int32{
 	3,  // 0: voidgridstack.agent.v1.PingResponse.stack_dirs:type_name -> voidgridstack.agent.v1.StackDir
@@ -1082,14 +1263,16 @@ var file_agent_proto_depIdxs = []int32{
 	4,  // 6: voidgridstack.agent.v1.Agent.ListStacks:input_type -> voidgridstack.agent.v1.ListStacksRequest
 	9,  // 7: voidgridstack.agent.v1.Agent.StartJob:input_type -> voidgridstack.agent.v1.StartJobRequest
 	11, // 8: voidgridstack.agent.v1.Agent.WatchJob:input_type -> voidgridstack.agent.v1.WatchJobRequest
-	13, // 9: voidgridstack.agent.v1.Agent.RenewCertificate:input_type -> voidgridstack.agent.v1.RenewCertificateRequest
-	2,  // 10: voidgridstack.agent.v1.Agent.Ping:output_type -> voidgridstack.agent.v1.PingResponse
-	5,  // 11: voidgridstack.agent.v1.Agent.ListStacks:output_type -> voidgridstack.agent.v1.ListStacksResponse
-	10, // 12: voidgridstack.agent.v1.Agent.StartJob:output_type -> voidgridstack.agent.v1.StartJobResponse
-	12, // 13: voidgridstack.agent.v1.Agent.WatchJob:output_type -> voidgridstack.agent.v1.JobEvent
-	14, // 14: voidgridstack.agent.v1.Agent.RenewCertificate:output_type -> voidgridstack.agent.v1.RenewCertificateResponse
-	10, // [10:15] is the sub-list for method output_type
-	5,  // [5:10] is the sub-list for method input_type
+	13, // 9: voidgridstack.agent.v1.Agent.Logs:input_type -> voidgridstack.agent.v1.LogsRequest
+	15, // 10: voidgridstack.agent.v1.Agent.RenewCertificate:input_type -> voidgridstack.agent.v1.RenewCertificateRequest
+	2,  // 11: voidgridstack.agent.v1.Agent.Ping:output_type -> voidgridstack.agent.v1.PingResponse
+	5,  // 12: voidgridstack.agent.v1.Agent.ListStacks:output_type -> voidgridstack.agent.v1.ListStacksResponse
+	10, // 13: voidgridstack.agent.v1.Agent.StartJob:output_type -> voidgridstack.agent.v1.StartJobResponse
+	12, // 14: voidgridstack.agent.v1.Agent.WatchJob:output_type -> voidgridstack.agent.v1.JobEvent
+	14, // 15: voidgridstack.agent.v1.Agent.Logs:output_type -> voidgridstack.agent.v1.LogEvent
+	16, // 16: voidgridstack.agent.v1.Agent.RenewCertificate:output_type -> voidgridstack.agent.v1.RenewCertificateResponse
+	11, // [11:17] is the sub-list for method output_type
+	5,  // [5:11] is the sub-list for method input_type
 	5,  // [5:5] is the sub-list for extension type_name
 	5,  // [5:5] is the sub-list for extension extendee
 	0,  // [0:5] is the sub-list for field type_name
@@ -1106,7 +1289,7 @@ func file_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agent_proto_rawDesc), len(file_agent_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   14,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

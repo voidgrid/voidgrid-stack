@@ -23,6 +23,7 @@ const (
 	Agent_ListStacks_FullMethodName       = "/voidgridstack.agent.v1.Agent/ListStacks"
 	Agent_StartJob_FullMethodName         = "/voidgridstack.agent.v1.Agent/StartJob"
 	Agent_WatchJob_FullMethodName         = "/voidgridstack.agent.v1.Agent/WatchJob"
+	Agent_Logs_FullMethodName             = "/voidgridstack.agent.v1.Agent/Logs"
 	Agent_RenewCertificate_FullMethodName = "/voidgridstack.agent.v1.Agent/RenewCertificate"
 )
 
@@ -43,6 +44,9 @@ type AgentClient interface {
 	// WatchJob streams a job's output from a position, and then its end. A job
 	// that has finished can be watched again.
 	WatchJob(ctx context.Context, in *WatchJobRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[JobEvent], error)
+	// Logs streams the logs of a stack's containers, running or stopped. With
+	// follow it carries on until the caller goes away.
+	Logs(ctx context.Context, in *LogsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[LogEvent], error)
 	// RenewCertificate replaces the agent's certificate before it expires.
 	RenewCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*RenewCertificateResponse, error)
 }
@@ -104,6 +108,25 @@ func (c *agentClient) WatchJob(ctx context.Context, in *WatchJobRequest, opts ..
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Agent_WatchJobClient = grpc.ServerStreamingClient[JobEvent]
 
+func (c *agentClient) Logs(ctx context.Context, in *LogsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[LogEvent], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Agent_ServiceDesc.Streams[1], Agent_Logs_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[LogsRequest, LogEvent]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Agent_LogsClient = grpc.ServerStreamingClient[LogEvent]
+
 func (c *agentClient) RenewCertificate(ctx context.Context, in *RenewCertificateRequest, opts ...grpc.CallOption) (*RenewCertificateResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RenewCertificateResponse)
@@ -131,6 +154,9 @@ type AgentServer interface {
 	// WatchJob streams a job's output from a position, and then its end. A job
 	// that has finished can be watched again.
 	WatchJob(*WatchJobRequest, grpc.ServerStreamingServer[JobEvent]) error
+	// Logs streams the logs of a stack's containers, running or stopped. With
+	// follow it carries on until the caller goes away.
+	Logs(*LogsRequest, grpc.ServerStreamingServer[LogEvent]) error
 	// RenewCertificate replaces the agent's certificate before it expires.
 	RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error)
 	mustEmbedUnimplementedAgentServer()
@@ -154,6 +180,9 @@ func (UnimplementedAgentServer) StartJob(context.Context, *StartJobRequest) (*St
 }
 func (UnimplementedAgentServer) WatchJob(*WatchJobRequest, grpc.ServerStreamingServer[JobEvent]) error {
 	return status.Errorf(codes.Unimplemented, "method WatchJob not implemented")
+}
+func (UnimplementedAgentServer) Logs(*LogsRequest, grpc.ServerStreamingServer[LogEvent]) error {
+	return status.Errorf(codes.Unimplemented, "method Logs not implemented")
 }
 func (UnimplementedAgentServer) RenewCertificate(context.Context, *RenewCertificateRequest) (*RenewCertificateResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RenewCertificate not implemented")
@@ -244,6 +273,17 @@ func _Agent_WatchJob_Handler(srv interface{}, stream grpc.ServerStream) error {
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Agent_WatchJobServer = grpc.ServerStreamingServer[JobEvent]
 
+func _Agent_Logs_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(LogsRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(AgentServer).Logs(m, &grpc.GenericServerStream[LogsRequest, LogEvent]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Agent_LogsServer = grpc.ServerStreamingServer[LogEvent]
+
 func _Agent_RenewCertificate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RenewCertificateRequest)
 	if err := dec(in); err != nil {
@@ -290,6 +330,11 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "WatchJob",
 			Handler:       _Agent_WatchJob_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "Logs",
+			Handler:       _Agent_Logs_Handler,
 			ServerStreams: true,
 		},
 	},

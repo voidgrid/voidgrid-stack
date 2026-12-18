@@ -55,9 +55,18 @@ func Args(a Action, service string, st Stack) ([]string, error) {
 	if a == ActionUp || a == ActionDown || a == ActionRedeploy {
 		return nil, fmt.Errorf("%w: %s applies to the whole stack", ErrInvalid, a)
 	}
-	known := slices.ContainsFunc(st.Service, func(s Service) bool { return s.Name == service && !s.Orphan })
-	if !known || !name.MatchString(service) {
-		return nil, fmt.Errorf("%w: the stack's files have no service %q", ErrInvalid, service)
+	if err := checkService(service, st, false); err != nil {
+		return nil, err
 	}
 	return append(args, service), nil
+}
+
+// checkService refuses a service the stack's files do not define. Logs may also
+// be read from a service that is gone from the files but still has containers.
+func checkService(service string, st Stack, orphans bool) error {
+	known := slices.ContainsFunc(st.Service, func(s Service) bool { return s.Name == service && (orphans || !s.Orphan) })
+	if !known || !name.MatchString(service) {
+		return fmt.Errorf("%w: the stack has no service %q", ErrInvalid, service)
+	}
+	return nil
 }

@@ -32,6 +32,8 @@ type stackData struct {
 	Actions        []button
 	ServiceActions map[string][]button
 	Profiles       string
+	LogsURL        string
+	ServiceLogs    map[string]string
 }
 
 func (u *ui) stacks(w http.ResponseWriter, r *http.Request) {
@@ -77,24 +79,36 @@ func (u *ui) containers(w http.ResponseWriter, r *http.Request) {
 	u.render(w, r, http.StatusOK, "containers", page{Title: "Containers", Nav: "containers", Data: data})
 }
 
-// stack shows one, named by host, project and directory: a project name alone
-// can be in two directories.
-func (u *ui) stack(w http.ResponseWriter, r *http.Request) {
+// find returns the stack named by host, project and directory in the query: a
+// project name alone can be in two directories.
+func (u *ui) find(r *http.Request) (fleet.HostStacks, stacks.Stack, bool, error) {
 	list, err := u.fleet.Stacks(r.Context())
 	if err != nil {
-		fail(w, err)
-		return
+		return fleet.HostStacks{}, stacks.Stack{}, false, err
 	}
 	q := r.URL.Query()
 	for _, h := range list {
 		for _, s := range h.Stacks {
 			if h.Host.ID == q.Get("host") && s.Project == q.Get("project") && s.Dir == q.Get("dir") {
-				u.render(w, r, http.StatusOK, "stack", page{Title: s.Project, Nav: "stacks", Data: stackData{
-					Host: h, Stack: s, Actions: buttons(h.Host.ID, s), ServiceActions: serviceButtons(h.Host.ID, s), Profiles: strings.Join(s.Profiles, ", "),
-				}})
-				return
+				return h, s, true, nil
 			}
 		}
 	}
-	http.Error(w, "no such stack", http.StatusNotFound)
+	return fleet.HostStacks{}, stacks.Stack{}, false, nil
+}
+
+// stack shows one.
+func (u *ui) stack(w http.ResponseWriter, r *http.Request) {
+	h, s, ok, err := u.find(r)
+	switch {
+	case err != nil:
+		fail(w, err)
+	case !ok:
+		http.Error(w, "no such stack", http.StatusNotFound)
+	default:
+		u.render(w, r, http.StatusOK, "stack", page{Title: s.Project, Nav: "stacks", Data: stackData{
+			Host: h, Stack: s, Actions: buttons(h.Host.ID, s), ServiceActions: serviceButtons(h.Host.ID, s), Profiles: strings.Join(s.Profiles, ", "),
+			LogsURL: logsURL(h.Host.ID, s, ""), ServiceLogs: serviceLogs(h.Host.ID, s),
+		}})
+	}
 }

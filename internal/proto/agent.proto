@@ -17,6 +17,9 @@ service Agent {
   // WatchJob streams a job's output from a position, and then its end. A job
   // that has finished can be watched again.
   rpc WatchJob(WatchJobRequest) returns (stream JobEvent);
+  // Logs streams the logs of a stack's containers, running or stopped. With
+  // follow it carries on until the caller goes away.
+  rpc Logs(LogsRequest) returns (stream LogEvent);
   // RenewCertificate replaces the agent's certificate before it expires.
   rpc RenewCertificate(RenewCertificateRequest) returns (RenewCertificateResponse);
 }
@@ -113,6 +116,28 @@ message JobEvent {
   bool done = 3;
   int32 exit_code = 4;
   string error = 5; // set if the job could not run, or was cut off
+}
+
+// The stack is named as it was listed, as for a job. Time bounds are Unix
+// nanoseconds; zero means no bound.
+message LogsRequest {
+  string project = 1;
+  string dir = 2;
+  string service = 3; // optional: one service of the stack
+  repeated string profiles = 4;
+  int32 tail = 5;     // last lines per container; 0 means all
+  int64 since_unix_nano = 6;
+  int64 until_unix_nano = 7;
+  bool follow = 8;
+  // Only lines that contain this text, ignoring case, are sent.
+  string filter = 9;
+}
+
+message LogEvent {
+  // Whole lines, each ending in a newline.
+  bytes data = 1;
+  // Set on the last event if the logs could not be read to the end.
+  string error = 2;
 }
 
 message RenewCertificateRequest {
