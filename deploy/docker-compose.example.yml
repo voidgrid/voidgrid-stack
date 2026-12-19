@@ -1,5 +1,4 @@
-# Example deployment: the server, and the agent for the server's own host. Agents manage nothing
-# yet; they report that they can reach Docker and the stack directories.
+# Example deployment: the server, and the agent for the server's own host.
 #
 # 1. Create the data directories, owned by the containers' user, and tell Compose the group that
 #    owns the Docker socket:

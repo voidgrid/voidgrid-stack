@@ -171,6 +171,53 @@ func (f *Fleet) File(ctx context.Context, ref FileRef) (Content, error) {
 	return Content{FileInfo: fileInfo(res.GetFile()), Content: string(res.GetContent()), Hash: res.GetHash()}, nil
 }
 
+// BackupInfo is a copy the agent kept of a file before a save.
+type BackupInfo struct {
+	ID   string    `json:"id" doc:"names the copy; give it to read it"`
+	Time time.Time `json:"time"`
+	Size int64     `json:"size"`
+}
+
+// BackupContent is a kept copy and what it holds.
+type BackupContent struct {
+	BackupInfo
+	Content string `json:"content"`
+}
+
+// Backups lists the copies kept of a file, newest first.
+func (f *Fleet) Backups(ctx context.Context, ref FileRef) ([]BackupInfo, error) {
+	c, err := f.open(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	defer c.close()
+	res, err := c.client.ListBackups(c.ctx, &agentpb.FileRequest{Project: ref.Project, Dir: ref.Dir, File: ref.File})
+	if err != nil {
+		return nil, fail(err)
+	}
+	out := []BackupInfo{}
+	for _, b := range res.GetBackups() {
+		out = append(out, BackupInfo{ID: b.GetId(), Time: time.Unix(b.GetTime(), 0).UTC(), Size: b.GetSize()})
+	}
+	return out, nil
+}
+
+// Backup reads one kept copy. Restoring it is saving its content, which goes
+// through the same review and the same copy of what it replaces.
+func (f *Fleet) Backup(ctx context.Context, ref FileRef, id string) (BackupContent, error) {
+	c, err := f.open(ctx, ref)
+	if err != nil {
+		return BackupContent{}, err
+	}
+	defer c.close()
+	res, err := c.client.ReadBackup(c.ctx, &agentpb.ReadBackupRequest{Project: ref.Project, Dir: ref.Dir, File: ref.File, Id: id})
+	if err != nil {
+		return BackupContent{}, fail(err)
+	}
+	b := res.GetBackup()
+	return BackupContent{BackupInfo: BackupInfo{ID: b.GetId(), Time: time.Unix(b.GetTime(), 0).UTC(), Size: b.GetSize()}, Content: string(res.GetContent())}, nil
+}
+
 // PreviewFile says what saving content in the file would change, and what an
 // apply would then do. With no file in ref it says what an apply does now.
 func (f *Fleet) PreviewFile(ctx context.Context, ref FileRef, content string) (Preview, error) {

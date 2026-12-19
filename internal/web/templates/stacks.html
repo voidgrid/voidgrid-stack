@@ -11,13 +11,14 @@
 <div class="card">
   {{if $h.Stacks}}
   <table>
-    <tr><th>Stack</th><th>State</th><th>Running</th><th>Rules</th><th>Directory</th></tr>
+    <tr><th>Stack</th><th>State</th><th>Running</th><th>Rules</th><th>Updates</th><th>Directory</th></tr>
     {{range $h.Stacks}}
     <tr>
       <td><a href="/stack?host={{$h.Host.ID}}&project={{.Project}}&dir={{.Dir}}">{{.Project}}</a></td>
       <td><span class="state-{{.State}}">{{.State}}</span>{{if .Error}} <span class="bad">cannot parse</span>{{end}}</td>
       <td>{{template "count" .}}</td>
       <td>{{if .Findings}}<span class="warn">{{len .Findings}} warning{{if gt (len .Findings) 1}}s{{end}}</span>{{end}}{{if .Waived}} <span class="hint">{{len .Waived}} waived</span>{{end}}</td>
+      <td>{{if .UpdatesAvailable}}<a href="/stack/updates?host={{$h.Host.ID}}&project={{.Project}}&dir={{.Dir}}" class="warn">{{.UpdatesAvailable}} update{{if gt .UpdatesAvailable 1}}s{{end}}</a>{{end}}</td>
       <td class="hint">{{.Dir}}</td>
     </tr>
     {{end}}

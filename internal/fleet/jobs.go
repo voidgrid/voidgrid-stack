@@ -133,6 +133,7 @@ func (f *Fleet) StartJob(ctx context.Context, req JobRequest) (store.Job, error)
 	if err := f.db.AddJob(ctx, job); err != nil {
 		return store.Job{}, fmt.Errorf("record the job (it is running on the host): %w", err)
 	}
+	f.forgetUpdates(h.ID, req.Dir, req.Project) // the images are about to change
 	f.follow(job)
 	return f.db.Job(ctx, id)
 }
@@ -254,6 +255,7 @@ func (f *Fleet) finish(j store.Job, out *outbuf.Buffer, end result) {
 	slog.Info("job ended", "job", j.ID, "stack", j.Project, "status", end.status, "exit", end.exit)
 	if h, err := f.db.Host(ctx, j.HostID); err == nil && f.base.Err() == nil {
 		f.list(f.base, h)
+		f.recheck(FileRef{HostID: j.HostID, Project: j.Project, Dir: j.Dir})
 	}
 }
 

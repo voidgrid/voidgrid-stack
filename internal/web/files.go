@@ -58,8 +58,11 @@ type editData struct {
 	File, Kind                 string
 	Content, Hash, EOL         string
 	Review                     *fleet.Preview
-	StackURL                   string
-	Down                       bool
+	// Backups are earlier copies, each linking to the editor with that copy
+	// in place of the file's content. Restoring is a save like any other.
+	Backups  []backupLink
+	StackURL string
+	Down     bool
 }
 
 // eolOf notes the line ending style of the file as it was opened, so that a
@@ -102,6 +105,11 @@ func (u *ui) problem(w http.ResponseWriter, r *http.Request, title, back string,
 	u.render(w, r, status, "error", page{Title: title, Nav: "stacks", Error: err.Error(), Data: back})
 }
 
+type backupLink struct {
+	fleet.BackupInfo
+	URL string
+}
+
 // opened is what the editor knows of the file as it was opened.
 type opened struct{ kind, hash, eol string }
 
@@ -117,10 +125,24 @@ func (u *ui) editPage(w http.ResponseWriter, r *http.Request, ref fleet.FileRef,
 	}
 	data := editData{
 		HostID: ref.HostID, Host: host.Host.Name, Project: stack.Project, Dir: stack.Dir, File: ref.File, Kind: o.kind,
-		Content: text, Hash: o.hash, EOL: o.eol, Review: review,
+		Content: text, Hash: o.hash, EOL: o.eol, Review: review, Backups: u.backupLinks(r, ref),
 		StackURL: u.stackURL(ref.HostID, stack.Project, stack.Dir), Down: stack.State() == stacks.StateDown,
 	}
 	u.render(w, r, http.StatusOK, "edit", page{Title: "Edit " + ref.File, Nav: "stacks", Notice: notice, Data: data})
+}
+
+// backupLinks lists the kept copies. Best effort: an editor with no list is
+// better than none.
+func (u *ui) backupLinks(r *http.Request, ref fleet.FileRef) []backupLink {
+	list, err := u.fleet.Backups(r.Context(), ref)
+	if err != nil {
+		return nil
+	}
+	out := make([]backupLink, len(list))
+	for i, b := range list {
+		out[i] = backupLink{BackupInfo: b, URL: "/stack/edit?" + url.Values{"host": {ref.HostID}, "project": {ref.Project}, "dir": {ref.Dir}, "file": {ref.File}, "backup": {b.ID}}.Encode()}
+	}
+	return out
 }
 
 // edit opens a file in the editor.
@@ -135,7 +157,19 @@ func (u *ui) edit(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("saved") == "1" {
 		notice = "Saved. The agent keeps a copy of the file as it was."
 	}
-	u.editPage(w, r, ref, opened{c.Kind, c.Hash, eolOf(c.Content)}, c.Content, nil, notice)
+	text := c.Content
+	if id := r.FormValue("backup"); id != "" {
+		// The copy takes the file's place in the editor; the file's own hash
+		// stays, so saving checks nothing changed meanwhile.
+		b, err := u.fleet.Backup(r.Context(), ref, id)
+		if err != nil {
+			u.problem(w, r, "Could not open the copy", u.stackURL(ref.HostID, ref.Project, ref.Dir), err)
+			return
+		}
+		text = b.Content
+		notice = "This is the copy from " + b.Time.Format("2006-01-02 15:04:05 MST") + ", not the file. Review the change to see what restoring it does."
+	}
+	u.editPage(w, r, ref, opened{c.Kind, c.Hash, eolOf(c.Content)}, text, nil, notice)
 }
 
 // review shows what saving the edited text would do, and asks.

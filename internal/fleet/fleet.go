@@ -77,6 +77,7 @@ type Fleet struct {
 	mu     sync.Mutex
 	listed map[string]listed         // by host ID; never stored, the hosts hold the truth
 	live   map[string]*outbuf.Buffer // output of jobs being followed, by job ID
+	avail  map[string]availability   // what the last update check of a stack found
 }
 
 // New returns a Fleet that dials with client, a certificate issued by ca. Jobs
@@ -84,7 +85,7 @@ type Fleet struct {
 func New(base context.Context, db *store.Store, ca *pki.CA, client tls.Certificate) *Fleet {
 	return &Fleet{
 		db: db, ca: ca, client: client, renewBefore: pki.AgentRenewBefore, base: base,
-		listed: map[string]listed{}, live: map[string]*outbuf.Buffer{},
+		listed: map[string]listed{}, live: map[string]*outbuf.Buffer{}, avail: map[string]availability{},
 	}
 }
 
@@ -99,6 +100,7 @@ func (f *Fleet) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	wg.Go(func() { repeat(ctx, f.CheckAll) })
 	wg.Go(func() { repeat(ctx, f.ListAll) })
+	wg.Go(func() { f.refreshLoop(ctx) })
 	wg.Wait()
 	f.Wait()
 }

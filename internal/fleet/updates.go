@@ -65,6 +65,7 @@ func (f *Fleet) CheckUpdates(ctx context.Context, ref FileRef) (Updates, error) 
 		}
 		out.Services = append(out.Services, info)
 	}
+	f.noteUpdates(ref, out)
 	return out, nil
 }
 

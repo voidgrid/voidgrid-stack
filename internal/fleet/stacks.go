@@ -73,6 +73,7 @@ func (f *Fleet) Stacks(ctx context.Context) ([]HostStacks, error) {
 		for i, s := range l.stacks {
 			s.Profiles = profiles[[2]string{s.Dir, s.Project}] // s is a copy
 			s.Findings, s.Waived = applyWaivers(s, titles, waivers, time.Now())
+			s.UpdatesAvailable = availableFor(f.avail, h, s, time.Now())
 			list[i] = s
 		}
 		var broken []RuleError

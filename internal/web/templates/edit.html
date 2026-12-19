@@ -44,5 +44,12 @@
     {{end}}{{end}}
   </div>
 </form>
+{{if .Backups}}
+<h3>Earlier copies</h3>
+<p class="hint">The agent keeps the last 20. Open one in the editor, review the change, and save to restore it; that keeps a copy of what it replaces.</p>
+<ul class="plain">
+  {{range .Backups}}<li><a href="{{.URL}}">{{when .Time}}</a> <span class="hint">{{.Size}} bytes</span></li>{{end}}
+</ul>
+{{end}}
 {{end}}
 {{end}}

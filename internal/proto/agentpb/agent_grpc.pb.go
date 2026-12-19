@@ -28,6 +28,8 @@ const (
 	Agent_ReadFile_FullMethodName         = "/voidgridstack.agent.v1.Agent/ReadFile"
 	Agent_PreviewFile_FullMethodName      = "/voidgridstack.agent.v1.Agent/PreviewFile"
 	Agent_WriteFile_FullMethodName        = "/voidgridstack.agent.v1.Agent/WriteFile"
+	Agent_ListBackups_FullMethodName      = "/voidgridstack.agent.v1.Agent/ListBackups"
+	Agent_ReadBackup_FullMethodName       = "/voidgridstack.agent.v1.Agent/ReadBackup"
 	Agent_CheckUpdates_FullMethodName     = "/voidgridstack.agent.v1.Agent/CheckUpdates"
 	Agent_ListSnapshots_FullMethodName    = "/voidgridstack.agent.v1.Agent/ListSnapshots"
 	Agent_ReadSnapshot_FullMethodName     = "/voidgridstack.agent.v1.Agent/ReadSnapshot"
@@ -64,6 +66,10 @@ type AgentClient interface {
 	PreviewFile(ctx context.Context, in *WriteFileRequest, opts ...grpc.CallOption) (*PreviewFileResponse, error)
 	// WriteFile saves new content, keeping a copy of the file as it was.
 	WriteFile(ctx context.Context, in *WriteFileRequest, opts ...grpc.CallOption) (*WriteFileResponse, error)
+	// ListBackups lists the copies the agent kept of a file before saves, newest
+	// first, and ReadBackup returns one. Restoring is an ordinary save of its content.
+	ListBackups(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (*ListBackupsResponse, error)
+	ReadBackup(ctx context.Context, in *ReadBackupRequest, opts ...grpc.CallOption) (*ReadBackupResponse, error)
 	// RenewCertificate replaces the agent's certificate before it expires.
 	// What the registries have for each service's image, and what an update
 	// would do. Asks the registries, so it takes a while.
@@ -190,6 +196,26 @@ func (c *agentClient) WriteFile(ctx context.Context, in *WriteFileRequest, opts 
 	return out, nil
 }
 
+func (c *agentClient) ListBackups(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (*ListBackupsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListBackupsResponse)
+	err := c.cc.Invoke(ctx, Agent_ListBackups_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentClient) ReadBackup(ctx context.Context, in *ReadBackupRequest, opts ...grpc.CallOption) (*ReadBackupResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReadBackupResponse)
+	err := c.cc.Invoke(ctx, Agent_ReadBackup_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentClient) CheckUpdates(ctx context.Context, in *CheckUpdatesRequest, opts ...grpc.CallOption) (*CheckUpdatesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CheckUpdatesResponse)
@@ -260,6 +286,10 @@ type AgentServer interface {
 	PreviewFile(context.Context, *WriteFileRequest) (*PreviewFileResponse, error)
 	// WriteFile saves new content, keeping a copy of the file as it was.
 	WriteFile(context.Context, *WriteFileRequest) (*WriteFileResponse, error)
+	// ListBackups lists the copies the agent kept of a file before saves, newest
+	// first, and ReadBackup returns one. Restoring is an ordinary save of its content.
+	ListBackups(context.Context, *FileRequest) (*ListBackupsResponse, error)
+	ReadBackup(context.Context, *ReadBackupRequest) (*ReadBackupResponse, error)
 	// RenewCertificate replaces the agent's certificate before it expires.
 	// What the registries have for each service's image, and what an update
 	// would do. Asks the registries, so it takes a while.
@@ -304,6 +334,12 @@ func (UnimplementedAgentServer) PreviewFile(context.Context, *WriteFileRequest) 
 }
 func (UnimplementedAgentServer) WriteFile(context.Context, *WriteFileRequest) (*WriteFileResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method WriteFile not implemented")
+}
+func (UnimplementedAgentServer) ListBackups(context.Context, *FileRequest) (*ListBackupsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListBackups not implemented")
+}
+func (UnimplementedAgentServer) ReadBackup(context.Context, *ReadBackupRequest) (*ReadBackupResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReadBackup not implemented")
 }
 func (UnimplementedAgentServer) CheckUpdates(context.Context, *CheckUpdatesRequest) (*CheckUpdatesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CheckUpdates not implemented")
@@ -486,6 +522,42 @@ func _Agent_WriteFile_Handler(srv interface{}, ctx context.Context, dec func(int
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Agent_ListBackups_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).ListBackups(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_ListBackups_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).ListBackups(ctx, req.(*FileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Agent_ReadBackup_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadBackupRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).ReadBackup(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_ReadBackup_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).ReadBackup(ctx, req.(*ReadBackupRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Agent_CheckUpdates_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CheckUpdatesRequest)
 	if err := dec(in); err != nil {
@@ -592,6 +664,14 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "WriteFile",
 			Handler:    _Agent_WriteFile_Handler,
+		},
+		{
+			MethodName: "ListBackups",
+			Handler:    _Agent_ListBackups_Handler,
+		},
+		{
+			MethodName: "ReadBackup",
+			Handler:    _Agent_ReadBackup_Handler,
 		},
 		{
 			MethodName: "CheckUpdates",

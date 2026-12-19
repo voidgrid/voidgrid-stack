@@ -31,6 +31,22 @@ type fileQuery struct {
 
 type fileOutput struct{ Body fleet.Content }
 
+type backupQuery struct {
+	Host    string `query:"host" doc:"host ID"`
+	Project string `query:"project"`
+	Dir     string `query:"dir" doc:"the stack's directory, as listed"`
+	File    string `query:"file" doc:"the file's name, as listed"`
+	ID      string `query:"id" doc:"a copy's id, from the list"`
+}
+
+type backupsOutput struct {
+	Body struct {
+		Backups []fleet.BackupInfo `json:"backups"`
+	}
+}
+
+type backupOutput struct{ Body fleet.BackupContent }
+
 type fileChange struct {
 	Host    string `json:"host" doc:"host ID"`
 	Project string `json:"project"`
@@ -106,6 +122,36 @@ func registerFiles(api huma.API, service *auth.Service, fl *fleet.Fleet) {
 			return nil, jobError(err)
 		}
 		return &fileOutput{Body: c}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-stack-file-backups", Method: "GET", Path: "/api/v1/stack-file/backups",
+		Summary: "List the copies the agent kept of a file, newest first", Description: "Needs the write scope as well as read.",
+	}, func(ctx context.Context, in *fileQuery) (*backupsOutput, error) {
+		if _, err := writeScope(ctx); err != nil {
+			return nil, err
+		}
+		list, err := fl.Backups(ctx, fleet.FileRef{HostID: in.Host, Project: in.Project, Dir: in.Dir, File: in.File})
+		if err != nil {
+			return nil, jobError(err)
+		}
+		out := &backupsOutput{}
+		out.Body.Backups = list
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "read-stack-file-backup", Method: "GET", Path: "/api/v1/stack-file/backup",
+		Summary: "Read a kept copy of a file", Description: "To restore it, save its content with the file's current hash. Needs the write scope as well as read.",
+	}, func(ctx context.Context, in *backupQuery) (*backupOutput, error) {
+		if _, err := writeScope(ctx); err != nil {
+			return nil, err
+		}
+		b, err := fl.Backup(ctx, fleet.FileRef{HostID: in.Host, Project: in.Project, Dir: in.Dir, File: in.File}, in.ID)
+		if err != nil {
+			return nil, jobError(err)
+		}
+		return &backupOutput{Body: b}, nil
 	})
 
 	huma.Register(api, huma.Operation{

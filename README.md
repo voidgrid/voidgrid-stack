@@ -3,10 +3,9 @@
 A Docker Compose stack manager for one person's homelab, across several hosts. The compose files on disk say what
 exists and Docker says what state it is in.
 
-**It can look and run actions, not edit.** Hosts can be enrolled, and it lists every stack on each, running or down,
-with its services, containers, state and health. You can bring a stack up or down, stop, start, restart, pull and
-redeploy it, or start, stop and restart one service, with live output. It cannot yet show logs, edit files or update
-images.
+It lists every stack on each host, running or down, with its services, containers, state and health. You can run
+actions on a stack or one service, read live and kept logs, edit compose and `.env` files and apply only the services
+that change, check images for updates and update or roll back one service, and check stacks against rules of your own.
 
 I wrote this using Claude. I am not a Go developer and I have not read all of it. It is a one person plus AI
 project built for my own homelab, so you probably shouldn't use it. If you do anyway, read the code before
@@ -75,6 +74,56 @@ with it, and the server marks them lost.
   which keeps the last 200 jobs.
 - Through the API an action needs a token with the `exec` scope as well as `write`.
 - Profiles set on a stack's page are kept on the server and passed to every action on that stack.
+
+## Logs
+
+The logs page follows a stack or one service live, with a filter, a tail length and a time range, and downloads
+them. It needs only the `read` scope, and logs can hold secrets, so treat that scope accordingly. Before an action
+removes or recreates containers (down, redeploy, up, apply, update, roll back), the agent keeps the last 2000 lines
+or 1 MiB of each container in its data directory (private to the agent), shown as "Previous runs". It keeps 5 per
+container and 50 MiB per stack, oldest first out. A container using the `none` log driver has no logs to keep.
+Something run by hand outside the program, such as `docker compose down` in a shell, keeps nothing.
+
+## Editing and applying
+
+The stack page lists the compose files and `.env` beside them. A save keeps the previous copy on the agent first, and
+shows what changed, which services would be recreated, and warns about drift (containers that no longer match the
+files) and unset variables. Applying recreates only the services that changed, plus any that share a network
+namespace with one, and asks you first. Removed services leave behind containers that are removed by ID after you
+confirm. A save needs the `write` scope, and applying needs `exec` too. Only files that already exist can be edited.
+
+The agent keeps the last 20 copies of each file. The editor lists them under "Earlier copies": open one, review the
+change and save it to restore it, which keeps a copy of what it replaces. A save is refused (409) while a job runs
+on the stack. A file that a container has bind mounted is written in place, so the container sees the change; other
+files are replaced atomically.
+
+## Updates
+
+The updates page checks each service's image against its registry: a new digest for the same tag, or a newer tag of
+the same shape. It asks anonymously, so private registries are not supported yet. Updating one service pulls the
+image, recreates just that service and waits for it to be healthy. If it does not become healthy, the service goes
+back to the old image on its own. A service can also be rolled back to what it ran before. A stack updates one
+service at a time; there is no "update all" yet.
+
+The stack list shows how many services had an update when last checked. The server asks the registries every six
+hours, and again after a job on the stack, never when a page is drawn.
+
+## Rules
+
+Rules are checks in CEL (the Common Expression Language) that are true when a stack complies. They are kept in the
+database and edited on the Rules page, without a rebuild. A rule applies to each service, to the stack, to its compose
+file names, or to each container. Seven come with the program: a static IP, no `ports:`, no named volumes, user
+`1000:1000`, `.yaml` files only, `cap_drop: [ALL]`, and log rotation (a `json-file` container needs `max-size`, set
+on the container or as the host's default). You can edit, switch off, delete and restore them, and add your own.
+
+Each agent checks its stacks as `docker compose config` resolves them and sends back only the findings, never
+values from the stack. Findings are warnings: they stop nothing. They are kept in memory with the stack list, so
+they return with the next listing after a server restart, and an offline host shows the last it had. A rule that
+cannot be evaluated is reported, never passed silently.
+
+Where a rule has to be broken, waive it on the stack's page with a reason and an optional end date, for the whole
+stack or one service. Waived findings are listed apart and do not count. An expired waiver stops covering, and one
+that matches nothing is kept and marked. Waiving and removing are audited and need the `write` scope.
 
 ## Signing in
 

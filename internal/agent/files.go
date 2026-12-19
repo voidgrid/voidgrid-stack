@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -249,6 +250,11 @@ func (s *service) WriteFile(ctx context.Context, req *agentpb.WriteFileRequest) 
 	if err != nil {
 		return nil, err
 	}
+	// A job reads these files as it goes, and an update edits them: a save
+	// between its steps would be half in it.
+	if s.runner.Running(st.Dir + "\x00" + st.Project) {
+		return nil, status.Error(codes.Aborted, "a job is running for this stack: save when it has finished")
+	}
 	f, err := file(st, req.GetFile())
 	if err != nil {
 		return nil, err
@@ -272,17 +278,53 @@ func (s *service) WriteFile(ctx context.Context, req *agentpb.WriteFileRequest) 
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "could not keep a copy of the file, so it was not saved: %v", err)
 	}
-	if err := replaceFile(f.Real, req.GetContent()); err != nil {
+	write := replaceFile
+	if s.bindMounted(ctx, f) {
+		// The container holds the file itself, not its name: a new file renamed
+		// over it would leave the container with the old one.
+		write = writeInPlace
+	}
+	if err := write(f.Real, req.GetContent()); err != nil {
 		return nil, status.Errorf(codes.PermissionDenied, "could not write the file: %v", err)
 	}
 	return &agentpb.WriteFileResponse{Hash: hashOf(req.GetContent()), Backup: backup}, nil
 }
 
+// bindMounted reports whether any container has the file itself bind mounted.
+func (s *service) bindMounted(ctx context.Context, f stacks.File) bool {
+	containers, err := docker.New(s.host.DockerSocket).ComposeContainers(ctx)
+	if err != nil {
+		return true // writing in place is safe whether or not it was needed
+	}
+	for _, c := range containers {
+		for _, m := range c.Mounts {
+			if m.Type == "bind" && (m.Source == f.Real || m.Source == f.Path) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// writeInPlace writes over the file, keeping its inode, mode and owner. It is
+// not atomic, so it is for files a container has mounted; the copy of the old
+// content is made before.
+func writeInPlace(path string, content []byte) (err error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0) //nolint:gosec // a file of the stack, named by its own configuration
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	if _, err = f.Write(content); err != nil {
+		return err
+	}
+	return f.Sync()
+}
+
 // backup copies the content away, in the agent's data directory where only the
 // agent's user can read it, and returns where. Old copies beyond keepBackups go.
 func (s *service) backup(st stacks.Stack, f stacks.File, content []byte) (string, error) {
-	sum := sha256.Sum256([]byte(st.Dir + "\x00" + st.Project))
-	dir := filepath.Join(s.agent.dir, "backups", safeName(st.Project)+"-"+hex.EncodeToString(sum[:4]))
+	dir := s.backupDir(st)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
@@ -297,7 +339,7 @@ func (s *service) backup(st stacks.Stack, f stacks.File, content []byte) (string
 	}
 	var mine []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), prefix) {
+		if _, ok := backupID(e.Name(), prefix); ok {
 			mine = append(mine, e.Name())
 		}
 	}
@@ -309,6 +351,77 @@ func (s *service) backup(st stacks.Stack, f stacks.File, content []byte) (string
 		mine = mine[1:]
 	}
 	return path, nil
+}
+
+func (s *service) backupDir(st stacks.Stack) string {
+	sum := sha256.Sum256([]byte(st.Dir + "\x00" + st.Project))
+	return filepath.Join(s.agent.dir, "backups", safeName(st.Project)+"-"+hex.EncodeToString(sum[:4]))
+}
+
+var backupStamp = regexp.MustCompile(`^\d{8}T\d{6}\.\d{9}Z$`)
+
+// backupID is the part of a backup's file name after the file's own, if the name
+// is one of this file's copies and not another file's whose name begins the same.
+func backupID(name, prefix string) (string, bool) {
+	id, ok := strings.CutPrefix(name, prefix)
+	return id, ok && backupStamp.MatchString(id)
+}
+
+// ListBackups implements the Agent service.
+func (s *service) ListBackups(ctx context.Context, req *agentpb.FileRequest) (*agentpb.ListBackupsResponse, error) {
+	st, err := s.stack(ctx, req.GetProject(), req.GetDir())
+	if err != nil {
+		return nil, err
+	}
+	f, err := file(st, req.GetFile())
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(s.backupDir(st))
+	out := &agentpb.ListBackupsResponse{}
+	if errors.Is(err, os.ErrNotExist) {
+		return out, nil
+	} else if err != nil {
+		return nil, status.Errorf(codes.Internal, "read the copies: %v", err)
+	}
+	for _, e := range entries {
+		id, ok := backupID(e.Name(), safeName(f.Name)+".")
+		if !ok {
+			continue
+		}
+		at, err := time.Parse("20060102T150405.000000000Z", id)
+		info, ierr := e.Info()
+		if err != nil || ierr != nil {
+			continue
+		}
+		out.Backups = append(out.Backups, &agentpb.Backup{Id: id, Time: at.Unix(), Size: info.Size()})
+	}
+	slices.SortFunc(out.Backups, func(a, b *agentpb.Backup) int { return strings.Compare(b.Id, a.Id) })
+	return out, nil
+}
+
+// ReadBackup implements the Agent service. The ID is checked against the shape
+// the agent gives them: nothing the caller sends is a path.
+func (s *service) ReadBackup(ctx context.Context, req *agentpb.ReadBackupRequest) (*agentpb.ReadBackupResponse, error) {
+	st, err := s.stack(ctx, req.GetProject(), req.GetDir())
+	if err != nil {
+		return nil, err
+	}
+	f, err := file(st, req.GetFile())
+	if err != nil {
+		return nil, err
+	}
+	if !backupStamp.MatchString(req.GetId()) {
+		return nil, status.Error(codes.InvalidArgument, "not a copy's ID")
+	}
+	b, err := os.ReadFile(filepath.Join(s.backupDir(st), safeName(f.Name)+"."+req.GetId())) //nolint:gosec // the name is built from checked parts
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, status.Error(codes.InvalidArgument, "no such copy")
+	} else if err != nil {
+		return nil, status.Errorf(codes.Internal, "read the copy: %v", err)
+	}
+	at, _ := time.Parse("20060102T150405.000000000Z", req.GetId())
+	return &agentpb.ReadBackupResponse{Backup: &agentpb.Backup{Id: req.GetId(), Time: at.Unix(), Size: int64(len(b))}, Content: b}, nil
 }
 
 func safeName(s string) string {

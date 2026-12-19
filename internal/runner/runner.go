@@ -134,3 +134,11 @@ func (r *Runner) Watch(ctx context.Context, id string, from int64, send func(Eve
 		}
 	}
 }
+
+// Running reports whether a job is running for the key.
+func (r *Runner) Running(key string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, busy := r.running[key]
+	return busy
+}

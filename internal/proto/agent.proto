@@ -30,6 +30,11 @@ service Agent {
   rpc PreviewFile(WriteFileRequest) returns (PreviewFileResponse);
   // WriteFile saves new content, keeping a copy of the file as it was.
   rpc WriteFile(WriteFileRequest) returns (WriteFileResponse);
+  // ListBackups lists the copies the agent kept of a file before saves, newest
+  // first, and ReadBackup returns one. Restoring is an ordinary save of its content.
+  rpc ListBackups(FileRequest) returns (ListBackupsResponse);
+  rpc ReadBackup(ReadBackupRequest) returns (ReadBackupResponse);
+
   // RenewCertificate replaces the agent's certificate before it expires.
   // What the registries have for each service's image, and what an update
   // would do. Asks the registries, so it takes a while.
@@ -221,6 +226,28 @@ message FileRequest {
   string project = 1;
   string dir = 2;
   string file = 3;
+}
+
+message Backup {
+  string id = 1;   // names the copy: when it was made
+  int64 time = 2;  // unix seconds
+  int64 size = 3;
+}
+
+message ListBackupsResponse {
+  repeated Backup backups = 1;
+}
+
+message ReadBackupRequest {
+  string project = 1;
+  string dir = 2;
+  string file = 3;
+  string id = 4;
+}
+
+message ReadBackupResponse {
+  Backup backup = 1;
+  bytes content = 2;
 }
 
 message ReadFileResponse {

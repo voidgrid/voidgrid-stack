@@ -1508,6 +1508,230 @@ func (x *FileRequest) GetFile() string {
 	return ""
 }
 
+type Backup struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`      // names the copy: when it was made
+	Time          int64                  `protobuf:"varint,2,opt,name=time,proto3" json:"time,omitempty"` // unix seconds
+	Size          int64                  `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Backup) Reset() {
+	*x = Backup{}
+	mi := &file_agent_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Backup) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Backup) ProtoMessage() {}
+
+func (x *Backup) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Backup.ProtoReflect.Descriptor instead.
+func (*Backup) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *Backup) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Backup) GetTime() int64 {
+	if x != nil {
+		return x.Time
+	}
+	return 0
+}
+
+func (x *Backup) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+type ListBackupsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Backups       []*Backup              `protobuf:"bytes,1,rep,name=backups,proto3" json:"backups,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListBackupsResponse) Reset() {
+	*x = ListBackupsResponse{}
+	mi := &file_agent_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListBackupsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListBackupsResponse) ProtoMessage() {}
+
+func (x *ListBackupsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListBackupsResponse.ProtoReflect.Descriptor instead.
+func (*ListBackupsResponse) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *ListBackupsResponse) GetBackups() []*Backup {
+	if x != nil {
+		return x.Backups
+	}
+	return nil
+}
+
+type ReadBackupRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Dir           string                 `protobuf:"bytes,2,opt,name=dir,proto3" json:"dir,omitempty"`
+	File          string                 `protobuf:"bytes,3,opt,name=file,proto3" json:"file,omitempty"`
+	Id            string                 `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadBackupRequest) Reset() {
+	*x = ReadBackupRequest{}
+	mi := &file_agent_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadBackupRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadBackupRequest) ProtoMessage() {}
+
+func (x *ReadBackupRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadBackupRequest.ProtoReflect.Descriptor instead.
+func (*ReadBackupRequest) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *ReadBackupRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *ReadBackupRequest) GetDir() string {
+	if x != nil {
+		return x.Dir
+	}
+	return ""
+}
+
+func (x *ReadBackupRequest) GetFile() string {
+	if x != nil {
+		return x.File
+	}
+	return ""
+}
+
+func (x *ReadBackupRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type ReadBackupResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Backup        *Backup                `protobuf:"bytes,1,opt,name=backup,proto3" json:"backup,omitempty"`
+	Content       []byte                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadBackupResponse) Reset() {
+	*x = ReadBackupResponse{}
+	mi := &file_agent_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadBackupResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadBackupResponse) ProtoMessage() {}
+
+func (x *ReadBackupResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadBackupResponse.ProtoReflect.Descriptor instead.
+func (*ReadBackupResponse) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ReadBackupResponse) GetBackup() *Backup {
+	if x != nil {
+		return x.Backup
+	}
+	return nil
+}
+
+func (x *ReadBackupResponse) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
 type ReadFileResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	File          *StackFile             `protobuf:"bytes,1,opt,name=file,proto3" json:"file,omitempty"`
@@ -1519,7 +1743,7 @@ type ReadFileResponse struct {
 
 func (x *ReadFileResponse) Reset() {
 	*x = ReadFileResponse{}
-	mi := &file_agent_proto_msgTypes[21]
+	mi := &file_agent_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1531,7 +1755,7 @@ func (x *ReadFileResponse) String() string {
 func (*ReadFileResponse) ProtoMessage() {}
 
 func (x *ReadFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[21]
+	mi := &file_agent_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1544,7 +1768,7 @@ func (x *ReadFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadFileResponse.ProtoReflect.Descriptor instead.
 func (*ReadFileResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{21}
+	return file_agent_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ReadFileResponse) GetFile() *StackFile {
@@ -1585,7 +1809,7 @@ type WriteFileRequest struct {
 
 func (x *WriteFileRequest) Reset() {
 	*x = WriteFileRequest{}
-	mi := &file_agent_proto_msgTypes[22]
+	mi := &file_agent_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1597,7 +1821,7 @@ func (x *WriteFileRequest) String() string {
 func (*WriteFileRequest) ProtoMessage() {}
 
 func (x *WriteFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[22]
+	mi := &file_agent_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1610,7 +1834,7 @@ func (x *WriteFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteFileRequest.ProtoReflect.Descriptor instead.
 func (*WriteFileRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{22}
+	return file_agent_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *WriteFileRequest) GetProject() string {
@@ -1675,7 +1899,7 @@ type ServicePlan struct {
 
 func (x *ServicePlan) Reset() {
 	*x = ServicePlan{}
-	mi := &file_agent_proto_msgTypes[23]
+	mi := &file_agent_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1687,7 +1911,7 @@ func (x *ServicePlan) String() string {
 func (*ServicePlan) ProtoMessage() {}
 
 func (x *ServicePlan) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[23]
+	mi := &file_agent_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1700,7 +1924,7 @@ func (x *ServicePlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServicePlan.ProtoReflect.Descriptor instead.
 func (*ServicePlan) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{23}
+	return file_agent_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ServicePlan) GetName() string {
@@ -1765,7 +1989,7 @@ type PreviewFileResponse struct {
 
 func (x *PreviewFileResponse) Reset() {
 	*x = PreviewFileResponse{}
-	mi := &file_agent_proto_msgTypes[24]
+	mi := &file_agent_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1777,7 +2001,7 @@ func (x *PreviewFileResponse) String() string {
 func (*PreviewFileResponse) ProtoMessage() {}
 
 func (x *PreviewFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[24]
+	mi := &file_agent_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1790,7 +2014,7 @@ func (x *PreviewFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewFileResponse.ProtoReflect.Descriptor instead.
 func (*PreviewFileResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{24}
+	return file_agent_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PreviewFileResponse) GetDiff() string {
@@ -1866,7 +2090,7 @@ type WriteFileResponse struct {
 
 func (x *WriteFileResponse) Reset() {
 	*x = WriteFileResponse{}
-	mi := &file_agent_proto_msgTypes[25]
+	mi := &file_agent_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1878,7 +2102,7 @@ func (x *WriteFileResponse) String() string {
 func (*WriteFileResponse) ProtoMessage() {}
 
 func (x *WriteFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[25]
+	mi := &file_agent_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1891,7 +2115,7 @@ func (x *WriteFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteFileResponse.ProtoReflect.Descriptor instead.
 func (*WriteFileResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{25}
+	return file_agent_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *WriteFileResponse) GetHash() string {
@@ -1919,7 +2143,7 @@ type RenewCertificateRequest struct {
 
 func (x *RenewCertificateRequest) Reset() {
 	*x = RenewCertificateRequest{}
-	mi := &file_agent_proto_msgTypes[26]
+	mi := &file_agent_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1931,7 +2155,7 @@ func (x *RenewCertificateRequest) String() string {
 func (*RenewCertificateRequest) ProtoMessage() {}
 
 func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[26]
+	mi := &file_agent_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1944,7 +2168,7 @@ func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewCertificateRequest.ProtoReflect.Descriptor instead.
 func (*RenewCertificateRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{26}
+	return file_agent_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *RenewCertificateRequest) GetCertDer() []byte {
@@ -1969,7 +2193,7 @@ type RenewCertificateResponse struct {
 
 func (x *RenewCertificateResponse) Reset() {
 	*x = RenewCertificateResponse{}
-	mi := &file_agent_proto_msgTypes[27]
+	mi := &file_agent_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1981,7 +2205,7 @@ func (x *RenewCertificateResponse) String() string {
 func (*RenewCertificateResponse) ProtoMessage() {}
 
 func (x *RenewCertificateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[27]
+	mi := &file_agent_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1994,7 +2218,7 @@ func (x *RenewCertificateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewCertificateResponse.ProtoReflect.Descriptor instead.
 func (*RenewCertificateResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{27}
+	return file_agent_proto_rawDescGZIP(), []int{31}
 }
 
 type CheckUpdatesRequest struct {
@@ -2007,7 +2231,7 @@ type CheckUpdatesRequest struct {
 
 func (x *CheckUpdatesRequest) Reset() {
 	*x = CheckUpdatesRequest{}
-	mi := &file_agent_proto_msgTypes[28]
+	mi := &file_agent_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2019,7 +2243,7 @@ func (x *CheckUpdatesRequest) String() string {
 func (*CheckUpdatesRequest) ProtoMessage() {}
 
 func (x *CheckUpdatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[28]
+	mi := &file_agent_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2032,7 +2256,7 @@ func (x *CheckUpdatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckUpdatesRequest.ProtoReflect.Descriptor instead.
 func (*CheckUpdatesRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{28}
+	return file_agent_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CheckUpdatesRequest) GetProject() string {
@@ -2071,7 +2295,7 @@ type UpdateInfo struct {
 
 func (x *UpdateInfo) Reset() {
 	*x = UpdateInfo{}
-	mi := &file_agent_proto_msgTypes[29]
+	mi := &file_agent_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2083,7 +2307,7 @@ func (x *UpdateInfo) String() string {
 func (*UpdateInfo) ProtoMessage() {}
 
 func (x *UpdateInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[29]
+	mi := &file_agent_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2096,7 +2320,7 @@ func (x *UpdateInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateInfo.ProtoReflect.Descriptor instead.
 func (*UpdateInfo) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{29}
+	return file_agent_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *UpdateInfo) GetService() string {
@@ -2207,7 +2431,7 @@ type CheckUpdatesResponse struct {
 
 func (x *CheckUpdatesResponse) Reset() {
 	*x = CheckUpdatesResponse{}
-	mi := &file_agent_proto_msgTypes[30]
+	mi := &file_agent_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2219,7 +2443,7 @@ func (x *CheckUpdatesResponse) String() string {
 func (*CheckUpdatesResponse) ProtoMessage() {}
 
 func (x *CheckUpdatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[30]
+	mi := &file_agent_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2232,7 +2456,7 @@ func (x *CheckUpdatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckUpdatesResponse.ProtoReflect.Descriptor instead.
 func (*CheckUpdatesResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{30}
+	return file_agent_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CheckUpdatesResponse) GetServices() []*UpdateInfo {
@@ -2259,7 +2483,7 @@ type SnapshotsRequest struct {
 
 func (x *SnapshotsRequest) Reset() {
 	*x = SnapshotsRequest{}
-	mi := &file_agent_proto_msgTypes[31]
+	mi := &file_agent_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2271,7 +2495,7 @@ func (x *SnapshotsRequest) String() string {
 func (*SnapshotsRequest) ProtoMessage() {}
 
 func (x *SnapshotsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[31]
+	mi := &file_agent_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2284,7 +2508,7 @@ func (x *SnapshotsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnapshotsRequest.ProtoReflect.Descriptor instead.
 func (*SnapshotsRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{31}
+	return file_agent_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *SnapshotsRequest) GetProject() string {
@@ -2315,7 +2539,7 @@ type SnapshotInfo struct {
 
 func (x *SnapshotInfo) Reset() {
 	*x = SnapshotInfo{}
-	mi := &file_agent_proto_msgTypes[32]
+	mi := &file_agent_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2327,7 +2551,7 @@ func (x *SnapshotInfo) String() string {
 func (*SnapshotInfo) ProtoMessage() {}
 
 func (x *SnapshotInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[32]
+	mi := &file_agent_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2340,7 +2564,7 @@ func (x *SnapshotInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnapshotInfo.ProtoReflect.Descriptor instead.
 func (*SnapshotInfo) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{32}
+	return file_agent_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *SnapshotInfo) GetId() string {
@@ -2394,7 +2618,7 @@ type ListSnapshotsResponse struct {
 
 func (x *ListSnapshotsResponse) Reset() {
 	*x = ListSnapshotsResponse{}
-	mi := &file_agent_proto_msgTypes[33]
+	mi := &file_agent_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2406,7 +2630,7 @@ func (x *ListSnapshotsResponse) String() string {
 func (*ListSnapshotsResponse) ProtoMessage() {}
 
 func (x *ListSnapshotsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[33]
+	mi := &file_agent_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2419,7 +2643,7 @@ func (x *ListSnapshotsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSnapshotsResponse.ProtoReflect.Descriptor instead.
 func (*ListSnapshotsResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{33}
+	return file_agent_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ListSnapshotsResponse) GetSnapshots() []*SnapshotInfo {
@@ -2442,7 +2666,7 @@ type ReadSnapshotRequest struct {
 
 func (x *ReadSnapshotRequest) Reset() {
 	*x = ReadSnapshotRequest{}
-	mi := &file_agent_proto_msgTypes[34]
+	mi := &file_agent_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2454,7 +2678,7 @@ func (x *ReadSnapshotRequest) String() string {
 func (*ReadSnapshotRequest) ProtoMessage() {}
 
 func (x *ReadSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[34]
+	mi := &file_agent_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2467,7 +2691,7 @@ func (x *ReadSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*ReadSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{34}
+	return file_agent_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ReadSnapshotRequest) GetProject() string {
@@ -2515,7 +2739,7 @@ type ReadSnapshotResponse struct {
 
 func (x *ReadSnapshotResponse) Reset() {
 	*x = ReadSnapshotResponse{}
-	mi := &file_agent_proto_msgTypes[35]
+	mi := &file_agent_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2527,7 +2751,7 @@ func (x *ReadSnapshotResponse) String() string {
 func (*ReadSnapshotResponse) ProtoMessage() {}
 
 func (x *ReadSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[35]
+	mi := &file_agent_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2540,7 +2764,7 @@ func (x *ReadSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*ReadSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{35}
+	return file_agent_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ReadSnapshotResponse) GetSnapshot() *SnapshotInfo {
@@ -2666,7 +2890,21 @@ const file_agent_proto_rawDesc = "" +
 	"\vFileRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x10\n" +
 	"\x03dir\x18\x02 \x01(\tR\x03dir\x12\x12\n" +
-	"\x04file\x18\x03 \x01(\tR\x04file\"w\n" +
+	"\x04file\x18\x03 \x01(\tR\x04file\"@\n" +
+	"\x06Backup\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04time\x18\x02 \x01(\x03R\x04time\x12\x12\n" +
+	"\x04size\x18\x03 \x01(\x03R\x04size\"O\n" +
+	"\x13ListBackupsResponse\x128\n" +
+	"\abackups\x18\x01 \x03(\v2\x1e.voidgridstack.agent.v1.BackupR\abackups\"c\n" +
+	"\x11ReadBackupRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x10\n" +
+	"\x03dir\x18\x02 \x01(\tR\x03dir\x12\x12\n" +
+	"\x04file\x18\x03 \x01(\tR\x04file\x12\x0e\n" +
+	"\x02id\x18\x04 \x01(\tR\x02id\"f\n" +
+	"\x12ReadBackupResponse\x126\n" +
+	"\x06backup\x18\x01 \x01(\v2\x1e.voidgridstack.agent.v1.BackupR\x06backup\x12\x18\n" +
+	"\acontent\x18\x02 \x01(\fR\acontent\"w\n" +
 	"\x10ReadFileResponse\x125\n" +
 	"\x04file\x18\x01 \x01(\v2!.voidgridstack.agent.v1.StackFileR\x04file\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\fR\acontent\x12\x12\n" +
@@ -2762,8 +3000,7 @@ const file_agent_proto_rawDesc = "" +
 	"\fACTION_APPLY\x10\b\x12\x11\n" +
 	"\rACTION_UPDATE\x10\t\x12\x13\n" +
 	"\x0fACTION_ROLLBACK\x10\n" +
-	"2\x84\n" +
-	"\n" +
+	"2\xca\v\n" +
 	"\x05Agent\x12Q\n" +
 	"\x04Ping\x12#.voidgridstack.agent.v1.PingRequest\x1a$.voidgridstack.agent.v1.PingResponse\x12c\n" +
 	"\n" +
@@ -2774,7 +3011,10 @@ const file_agent_proto_rawDesc = "" +
 	"\tListFiles\x12(.voidgridstack.agent.v1.ListFilesRequest\x1a).voidgridstack.agent.v1.ListFilesResponse\x12Y\n" +
 	"\bReadFile\x12#.voidgridstack.agent.v1.FileRequest\x1a(.voidgridstack.agent.v1.ReadFileResponse\x12d\n" +
 	"\vPreviewFile\x12(.voidgridstack.agent.v1.WriteFileRequest\x1a+.voidgridstack.agent.v1.PreviewFileResponse\x12`\n" +
-	"\tWriteFile\x12(.voidgridstack.agent.v1.WriteFileRequest\x1a).voidgridstack.agent.v1.WriteFileResponse\x12i\n" +
+	"\tWriteFile\x12(.voidgridstack.agent.v1.WriteFileRequest\x1a).voidgridstack.agent.v1.WriteFileResponse\x12_\n" +
+	"\vListBackups\x12#.voidgridstack.agent.v1.FileRequest\x1a+.voidgridstack.agent.v1.ListBackupsResponse\x12c\n" +
+	"\n" +
+	"ReadBackup\x12).voidgridstack.agent.v1.ReadBackupRequest\x1a*.voidgridstack.agent.v1.ReadBackupResponse\x12i\n" +
 	"\fCheckUpdates\x12+.voidgridstack.agent.v1.CheckUpdatesRequest\x1a,.voidgridstack.agent.v1.CheckUpdatesResponse\x12h\n" +
 	"\rListSnapshots\x12(.voidgridstack.agent.v1.SnapshotsRequest\x1a-.voidgridstack.agent.v1.ListSnapshotsResponse\x12i\n" +
 	"\fReadSnapshot\x12+.voidgridstack.agent.v1.ReadSnapshotRequest\x1a,.voidgridstack.agent.v1.ReadSnapshotResponse\x12u\n" +
@@ -2793,7 +3033,7 @@ func file_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
+var file_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
 var file_agent_proto_goTypes = []any{
 	(Action)(0),                      // 0: voidgridstack.agent.v1.Action
 	(*PingRequest)(nil),              // 1: voidgridstack.agent.v1.PingRequest
@@ -2817,21 +3057,25 @@ var file_agent_proto_goTypes = []any{
 	(*StackFile)(nil),                // 19: voidgridstack.agent.v1.StackFile
 	(*ListFilesResponse)(nil),        // 20: voidgridstack.agent.v1.ListFilesResponse
 	(*FileRequest)(nil),              // 21: voidgridstack.agent.v1.FileRequest
-	(*ReadFileResponse)(nil),         // 22: voidgridstack.agent.v1.ReadFileResponse
-	(*WriteFileRequest)(nil),         // 23: voidgridstack.agent.v1.WriteFileRequest
-	(*ServicePlan)(nil),              // 24: voidgridstack.agent.v1.ServicePlan
-	(*PreviewFileResponse)(nil),      // 25: voidgridstack.agent.v1.PreviewFileResponse
-	(*WriteFileResponse)(nil),        // 26: voidgridstack.agent.v1.WriteFileResponse
-	(*RenewCertificateRequest)(nil),  // 27: voidgridstack.agent.v1.RenewCertificateRequest
-	(*RenewCertificateResponse)(nil), // 28: voidgridstack.agent.v1.RenewCertificateResponse
-	(*CheckUpdatesRequest)(nil),      // 29: voidgridstack.agent.v1.CheckUpdatesRequest
-	(*UpdateInfo)(nil),               // 30: voidgridstack.agent.v1.UpdateInfo
-	(*CheckUpdatesResponse)(nil),     // 31: voidgridstack.agent.v1.CheckUpdatesResponse
-	(*SnapshotsRequest)(nil),         // 32: voidgridstack.agent.v1.SnapshotsRequest
-	(*SnapshotInfo)(nil),             // 33: voidgridstack.agent.v1.SnapshotInfo
-	(*ListSnapshotsResponse)(nil),    // 34: voidgridstack.agent.v1.ListSnapshotsResponse
-	(*ReadSnapshotRequest)(nil),      // 35: voidgridstack.agent.v1.ReadSnapshotRequest
-	(*ReadSnapshotResponse)(nil),     // 36: voidgridstack.agent.v1.ReadSnapshotResponse
+	(*Backup)(nil),                   // 22: voidgridstack.agent.v1.Backup
+	(*ListBackupsResponse)(nil),      // 23: voidgridstack.agent.v1.ListBackupsResponse
+	(*ReadBackupRequest)(nil),        // 24: voidgridstack.agent.v1.ReadBackupRequest
+	(*ReadBackupResponse)(nil),       // 25: voidgridstack.agent.v1.ReadBackupResponse
+	(*ReadFileResponse)(nil),         // 26: voidgridstack.agent.v1.ReadFileResponse
+	(*WriteFileRequest)(nil),         // 27: voidgridstack.agent.v1.WriteFileRequest
+	(*ServicePlan)(nil),              // 28: voidgridstack.agent.v1.ServicePlan
+	(*PreviewFileResponse)(nil),      // 29: voidgridstack.agent.v1.PreviewFileResponse
+	(*WriteFileResponse)(nil),        // 30: voidgridstack.agent.v1.WriteFileResponse
+	(*RenewCertificateRequest)(nil),  // 31: voidgridstack.agent.v1.RenewCertificateRequest
+	(*RenewCertificateResponse)(nil), // 32: voidgridstack.agent.v1.RenewCertificateResponse
+	(*CheckUpdatesRequest)(nil),      // 33: voidgridstack.agent.v1.CheckUpdatesRequest
+	(*UpdateInfo)(nil),               // 34: voidgridstack.agent.v1.UpdateInfo
+	(*CheckUpdatesResponse)(nil),     // 35: voidgridstack.agent.v1.CheckUpdatesResponse
+	(*SnapshotsRequest)(nil),         // 36: voidgridstack.agent.v1.SnapshotsRequest
+	(*SnapshotInfo)(nil),             // 37: voidgridstack.agent.v1.SnapshotInfo
+	(*ListSnapshotsResponse)(nil),    // 38: voidgridstack.agent.v1.ListSnapshotsResponse
+	(*ReadSnapshotRequest)(nil),      // 39: voidgridstack.agent.v1.ReadSnapshotRequest
+	(*ReadSnapshotResponse)(nil),     // 40: voidgridstack.agent.v1.ReadSnapshotResponse
 }
 var file_agent_proto_depIdxs = []int32{
 	3,  // 0: voidgridstack.agent.v1.PingResponse.stack_dirs:type_name -> voidgridstack.agent.v1.StackDir
@@ -2843,42 +3087,48 @@ var file_agent_proto_depIdxs = []int32{
 	11, // 6: voidgridstack.agent.v1.Service.containers:type_name -> voidgridstack.agent.v1.Container
 	0,  // 7: voidgridstack.agent.v1.StartJobRequest.action:type_name -> voidgridstack.agent.v1.Action
 	19, // 8: voidgridstack.agent.v1.ListFilesResponse.files:type_name -> voidgridstack.agent.v1.StackFile
-	19, // 9: voidgridstack.agent.v1.ReadFileResponse.file:type_name -> voidgridstack.agent.v1.StackFile
-	24, // 10: voidgridstack.agent.v1.PreviewFileResponse.services:type_name -> voidgridstack.agent.v1.ServicePlan
-	30, // 11: voidgridstack.agent.v1.CheckUpdatesResponse.services:type_name -> voidgridstack.agent.v1.UpdateInfo
-	33, // 12: voidgridstack.agent.v1.ListSnapshotsResponse.snapshots:type_name -> voidgridstack.agent.v1.SnapshotInfo
-	33, // 13: voidgridstack.agent.v1.ReadSnapshotResponse.snapshot:type_name -> voidgridstack.agent.v1.SnapshotInfo
-	1,  // 14: voidgridstack.agent.v1.Agent.Ping:input_type -> voidgridstack.agent.v1.PingRequest
-	4,  // 15: voidgridstack.agent.v1.Agent.ListStacks:input_type -> voidgridstack.agent.v1.ListStacksRequest
-	12, // 16: voidgridstack.agent.v1.Agent.StartJob:input_type -> voidgridstack.agent.v1.StartJobRequest
-	14, // 17: voidgridstack.agent.v1.Agent.WatchJob:input_type -> voidgridstack.agent.v1.WatchJobRequest
-	16, // 18: voidgridstack.agent.v1.Agent.Logs:input_type -> voidgridstack.agent.v1.LogsRequest
-	18, // 19: voidgridstack.agent.v1.Agent.ListFiles:input_type -> voidgridstack.agent.v1.ListFilesRequest
-	21, // 20: voidgridstack.agent.v1.Agent.ReadFile:input_type -> voidgridstack.agent.v1.FileRequest
-	23, // 21: voidgridstack.agent.v1.Agent.PreviewFile:input_type -> voidgridstack.agent.v1.WriteFileRequest
-	23, // 22: voidgridstack.agent.v1.Agent.WriteFile:input_type -> voidgridstack.agent.v1.WriteFileRequest
-	29, // 23: voidgridstack.agent.v1.Agent.CheckUpdates:input_type -> voidgridstack.agent.v1.CheckUpdatesRequest
-	32, // 24: voidgridstack.agent.v1.Agent.ListSnapshots:input_type -> voidgridstack.agent.v1.SnapshotsRequest
-	35, // 25: voidgridstack.agent.v1.Agent.ReadSnapshot:input_type -> voidgridstack.agent.v1.ReadSnapshotRequest
-	27, // 26: voidgridstack.agent.v1.Agent.RenewCertificate:input_type -> voidgridstack.agent.v1.RenewCertificateRequest
-	2,  // 27: voidgridstack.agent.v1.Agent.Ping:output_type -> voidgridstack.agent.v1.PingResponse
-	8,  // 28: voidgridstack.agent.v1.Agent.ListStacks:output_type -> voidgridstack.agent.v1.ListStacksResponse
-	13, // 29: voidgridstack.agent.v1.Agent.StartJob:output_type -> voidgridstack.agent.v1.StartJobResponse
-	15, // 30: voidgridstack.agent.v1.Agent.WatchJob:output_type -> voidgridstack.agent.v1.JobEvent
-	17, // 31: voidgridstack.agent.v1.Agent.Logs:output_type -> voidgridstack.agent.v1.LogEvent
-	20, // 32: voidgridstack.agent.v1.Agent.ListFiles:output_type -> voidgridstack.agent.v1.ListFilesResponse
-	22, // 33: voidgridstack.agent.v1.Agent.ReadFile:output_type -> voidgridstack.agent.v1.ReadFileResponse
-	25, // 34: voidgridstack.agent.v1.Agent.PreviewFile:output_type -> voidgridstack.agent.v1.PreviewFileResponse
-	26, // 35: voidgridstack.agent.v1.Agent.WriteFile:output_type -> voidgridstack.agent.v1.WriteFileResponse
-	31, // 36: voidgridstack.agent.v1.Agent.CheckUpdates:output_type -> voidgridstack.agent.v1.CheckUpdatesResponse
-	34, // 37: voidgridstack.agent.v1.Agent.ListSnapshots:output_type -> voidgridstack.agent.v1.ListSnapshotsResponse
-	36, // 38: voidgridstack.agent.v1.Agent.ReadSnapshot:output_type -> voidgridstack.agent.v1.ReadSnapshotResponse
-	28, // 39: voidgridstack.agent.v1.Agent.RenewCertificate:output_type -> voidgridstack.agent.v1.RenewCertificateResponse
-	27, // [27:40] is the sub-list for method output_type
-	14, // [14:27] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	22, // 9: voidgridstack.agent.v1.ListBackupsResponse.backups:type_name -> voidgridstack.agent.v1.Backup
+	22, // 10: voidgridstack.agent.v1.ReadBackupResponse.backup:type_name -> voidgridstack.agent.v1.Backup
+	19, // 11: voidgridstack.agent.v1.ReadFileResponse.file:type_name -> voidgridstack.agent.v1.StackFile
+	28, // 12: voidgridstack.agent.v1.PreviewFileResponse.services:type_name -> voidgridstack.agent.v1.ServicePlan
+	34, // 13: voidgridstack.agent.v1.CheckUpdatesResponse.services:type_name -> voidgridstack.agent.v1.UpdateInfo
+	37, // 14: voidgridstack.agent.v1.ListSnapshotsResponse.snapshots:type_name -> voidgridstack.agent.v1.SnapshotInfo
+	37, // 15: voidgridstack.agent.v1.ReadSnapshotResponse.snapshot:type_name -> voidgridstack.agent.v1.SnapshotInfo
+	1,  // 16: voidgridstack.agent.v1.Agent.Ping:input_type -> voidgridstack.agent.v1.PingRequest
+	4,  // 17: voidgridstack.agent.v1.Agent.ListStacks:input_type -> voidgridstack.agent.v1.ListStacksRequest
+	12, // 18: voidgridstack.agent.v1.Agent.StartJob:input_type -> voidgridstack.agent.v1.StartJobRequest
+	14, // 19: voidgridstack.agent.v1.Agent.WatchJob:input_type -> voidgridstack.agent.v1.WatchJobRequest
+	16, // 20: voidgridstack.agent.v1.Agent.Logs:input_type -> voidgridstack.agent.v1.LogsRequest
+	18, // 21: voidgridstack.agent.v1.Agent.ListFiles:input_type -> voidgridstack.agent.v1.ListFilesRequest
+	21, // 22: voidgridstack.agent.v1.Agent.ReadFile:input_type -> voidgridstack.agent.v1.FileRequest
+	27, // 23: voidgridstack.agent.v1.Agent.PreviewFile:input_type -> voidgridstack.agent.v1.WriteFileRequest
+	27, // 24: voidgridstack.agent.v1.Agent.WriteFile:input_type -> voidgridstack.agent.v1.WriteFileRequest
+	21, // 25: voidgridstack.agent.v1.Agent.ListBackups:input_type -> voidgridstack.agent.v1.FileRequest
+	24, // 26: voidgridstack.agent.v1.Agent.ReadBackup:input_type -> voidgridstack.agent.v1.ReadBackupRequest
+	33, // 27: voidgridstack.agent.v1.Agent.CheckUpdates:input_type -> voidgridstack.agent.v1.CheckUpdatesRequest
+	36, // 28: voidgridstack.agent.v1.Agent.ListSnapshots:input_type -> voidgridstack.agent.v1.SnapshotsRequest
+	39, // 29: voidgridstack.agent.v1.Agent.ReadSnapshot:input_type -> voidgridstack.agent.v1.ReadSnapshotRequest
+	31, // 30: voidgridstack.agent.v1.Agent.RenewCertificate:input_type -> voidgridstack.agent.v1.RenewCertificateRequest
+	2,  // 31: voidgridstack.agent.v1.Agent.Ping:output_type -> voidgridstack.agent.v1.PingResponse
+	8,  // 32: voidgridstack.agent.v1.Agent.ListStacks:output_type -> voidgridstack.agent.v1.ListStacksResponse
+	13, // 33: voidgridstack.agent.v1.Agent.StartJob:output_type -> voidgridstack.agent.v1.StartJobResponse
+	15, // 34: voidgridstack.agent.v1.Agent.WatchJob:output_type -> voidgridstack.agent.v1.JobEvent
+	17, // 35: voidgridstack.agent.v1.Agent.Logs:output_type -> voidgridstack.agent.v1.LogEvent
+	20, // 36: voidgridstack.agent.v1.Agent.ListFiles:output_type -> voidgridstack.agent.v1.ListFilesResponse
+	26, // 37: voidgridstack.agent.v1.Agent.ReadFile:output_type -> voidgridstack.agent.v1.ReadFileResponse
+	29, // 38: voidgridstack.agent.v1.Agent.PreviewFile:output_type -> voidgridstack.agent.v1.PreviewFileResponse
+	30, // 39: voidgridstack.agent.v1.Agent.WriteFile:output_type -> voidgridstack.agent.v1.WriteFileResponse
+	23, // 40: voidgridstack.agent.v1.Agent.ListBackups:output_type -> voidgridstack.agent.v1.ListBackupsResponse
+	25, // 41: voidgridstack.agent.v1.Agent.ReadBackup:output_type -> voidgridstack.agent.v1.ReadBackupResponse
+	35, // 42: voidgridstack.agent.v1.Agent.CheckUpdates:output_type -> voidgridstack.agent.v1.CheckUpdatesResponse
+	38, // 43: voidgridstack.agent.v1.Agent.ListSnapshots:output_type -> voidgridstack.agent.v1.ListSnapshotsResponse
+	40, // 44: voidgridstack.agent.v1.Agent.ReadSnapshot:output_type -> voidgridstack.agent.v1.ReadSnapshotResponse
+	32, // 45: voidgridstack.agent.v1.Agent.RenewCertificate:output_type -> voidgridstack.agent.v1.RenewCertificateResponse
+	31, // [31:46] is the sub-list for method output_type
+	16, // [16:31] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_agent_proto_init() }
@@ -2892,7 +3142,7 @@ func file_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agent_proto_rawDesc), len(file_agent_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   36,
+			NumMessages:   40,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

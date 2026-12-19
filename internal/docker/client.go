@@ -67,6 +67,13 @@ type Container struct {
 	State   string
 	Status  string
 	Labels  map[string]string
+	Mounts  []Mount
+}
+
+// Mount is something a container has mounted.
+type Mount struct {
+	Type   string
+	Source string
 }
 
 // ComposeContainers lists the containers compose made, stopped ones included.

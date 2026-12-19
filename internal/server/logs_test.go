@@ -77,7 +77,7 @@ func TestEveryFileOperationTakesItsParameters(t *testing.T) {
 		}
 		return true
 	}
-	for _, c := range []struct{ path, method string }{{"/api/v1/stack-files", "get"}, {"/api/v1/stack-file", "get"}, {"/api/v1/stack-updates", "get"}, {"/api/v1/log-snapshots", "get"}, {"/api/v1/waivers", "get"}, {"/api/v1/log-snapshot", "get"}, {"/api/v1/logs", "get"}} {
+	for _, c := range []struct{ path, method string }{{"/api/v1/stack-files", "get"}, {"/api/v1/stack-file", "get"}, {"/api/v1/stack-file/backups", "get"}, {"/api/v1/stack-file/backup", "get"}, {"/api/v1/stack-updates", "get"}, {"/api/v1/log-snapshots", "get"}, {"/api/v1/waivers", "get"}, {"/api/v1/log-snapshot", "get"}, {"/api/v1/logs", "get"}} {
 		var names []string
 		for _, p := range doc.Paths[c.path][c.method].Parameters {
 			names = append(names, p.Name)
@@ -134,6 +134,10 @@ func TestFileOperationsAskForTheScopesThatMatter(t *testing.T) {
 		{"list with read", read, "GET", "/api/v1/stack-files" + q, "", 404},
 		{"read a file with read", read, "GET", "/api/v1/stack-file" + q, "", 403},
 		{"read a file with write", write, "GET", "/api/v1/stack-file" + q, "", 404},
+		{"copies with read", read, "GET", "/api/v1/stack-file/backups" + q, "", 403},
+		{"copies with write", write, "GET", "/api/v1/stack-file/backups" + q, "", 404},
+		{"a copy with read", read, "GET", "/api/v1/stack-file/backup" + q + "&id=x", "", 403},
+		{"a copy with write", write, "GET", "/api/v1/stack-file/backup" + q + "&id=x", "", 404},
 		{"preview with read", read, "POST", "/api/v1/stack-file/preview", preview, 403},
 		{"preview with write", write, "POST", "/api/v1/stack-file/preview", preview, 404},
 		{"save with write", write, "PUT", "/api/v1/stack-file", save, 403},

@@ -23,6 +23,7 @@ cleanup() {
   (cd "$T/stacks/$PROJECT-web" && docker compose down --remove-orphans --timeout 1) >/dev/null 2>&1 || true
   docker rm -f "$PROJECT-wrong" "$PROJECT-registry" >/dev/null 2>&1 || true
   (cd "$T/stacks/$PROJECT-upd" && docker compose down --remove-orphans --timeout 1) >/dev/null 2>&1 || true
+  (cd "$T/stacks/$PROJECT-mnt" && docker compose down --remove-orphans --timeout 1) >/dev/null 2>&1 || true
   docker rmi -f "127.0.0.1:$REG/$PROJECT-app:1.0" "127.0.0.1:$REG/$PROJECT-app:1.1" >/dev/null 2>&1 || true
   rm -rf "$T"
 }
@@ -295,6 +296,15 @@ echo "GREETING=bye" > "$T/env.new"
 env_json=$(read_file .env)
 [ "$(field 'd["content"]' <<<"$env_json")" = "GREETING=hello" ] || die "the .env was not read: $env_json"
 api PUT /api/v1/stack-file "$(change .env "$T/env.new" "base_hash=$(field '"\""+d["hash"]+"\""' <<<"$env_json")")" >/dev/null
+# The save kept a copy of the .env as it was; it can be listed, read and opened in the editor to restore.
+bk_q="host=$host&project=$PROJECT-web&dir=$WEBDIR&file=.env"
+backups=$(api GET "/api/v1/stack-file/backups?$bk_q")
+[ "$(field 'len(d["backups"])' <<<"$backups")" -ge 1 ] || die "no copy of the .env was listed: $backups"
+bid=$(field 'd["backups"][0]["id"]' <<<"$backups")
+[ "$(api GET "/api/v1/stack-file/backup?$bk_q&id=$bid" | field 'd["content"]')" = "GREETING=hello" ] || die "the kept copy does not hold what the .env was"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -b "$T/jar" -G --data-urlencode "host=$host" --data-urlencode "project=$PROJECT-web" --data-urlencode "dir=$WEBDIR" --data-urlencode "file=.env" --data-urlencode "id=../../x" "$WEB/api/v1/stack-file/backup")
+[ "$code" = 422 ] || die "a path as a copy's id gave $code, want 422"
+curl -sS --fail -b "$T/jar" -G --data-urlencode "host=$host" --data-urlencode "project=$PROJECT-web" --data-urlencode "dir=$WEBDIR" --data-urlencode "file=.env" --data-urlencode "backup=$bid" "$WEB/stack/edit" | grep 'GREETING=hello' >/dev/null || die "the editor does not show the kept copy"
 nofile=$(curl -sS --fail -b "$T/jar" -X POST -H 'Content-Type: application/json' -d "{\"host\":\"$host\",\"project\":\"$PROJECT-web\",\"dir\":\"$WEBDIR\",\"file\":\"\",\"content\":\"\"}" "$WEB/api/v1/stack-file/preview")
 [ "$(field '[(s["change"], s.get("drifted", False)) for s in d["services"]]' <<<"$nofile")" = "[('recreate', True), ('recreate', False)]" ] && [ "$(field 'd["needs_confirmation"]' <<<"$nofile")" = True ] ||
   die "an .env edited on disk was not seen as drift: $nofile"
@@ -391,6 +401,7 @@ push_image 1.0 'LABEL e2e=moved'
 push_image 1.1 'LABEL e2e=moved'
 ups=$(check_updates)
 [ "$(field 'd["services"][0]["status"]+":"+d["services"][0]["new_tag"]+":"+d["services"][0]["tag_file"]+":"+str(d["services"][0].get("major_jump", False))' <<<"$ups")" = "digest:1.1:compose.yaml:False" ] || die "check after the tag moved: $ups"
+[ "$(api GET /api/v1/stacks | field '[s.get("updates_available", 0) for s in d["hosts"][0]["stacks"] if s["dir"].endswith("-upd")][0]')" -ge 1 ] || die "the stack list does not say an update is available"
 plan=$(field 'd["services"][0]["plan"]' <<<"$ups")
 orig_image=$(docker inspect -f '{{.Image}}' "$UPDC")
 upd_job() { # PATH BODY: starts it, waits for it to end, sets JOB
@@ -450,6 +461,31 @@ curl -sS --fail -b "$T/jar" "$WEB/stack/updates?$ups_url" | grep 'action="/stack
 curl -sS --fail -b "$T/jar" "$WEB/stack?$ups_url" | grep '/stack/updates?' >/dev/null || die "the stack page does not link to updates"
 docker rm -f "$PROJECT-registry" >/dev/null
 (cd "$UPD" && docker compose down --timeout 1) >/dev/null 2>&1
+
+step "a file a container has mounted is written in place, so the container sees the change"
+MNT="$T/stacks/$PROJECT-mnt"
+mkdir "$MNT"
+echo "GREETING=one" > "$MNT/.env"
+cat > "$MNT/compose.yaml" <<YAML
+services:
+  app:
+    image: $IMAGE
+    entrypoint: ["sleep", "600"]
+    volumes:
+      - ./.env:/mounted.env
+YAML
+(cd "$MNT" && docker compose up -d --wait) >/dev/null 2>&1 || die "could not start the mount test stack"
+mnt_listed() { api GET /api/v1/stacks | field 'any(s["dir"].endswith("-mnt") for s in d["hosts"][0]["stacks"])' | grep -x True >/dev/null; }
+wait_for 60 "the mount test stack" mnt_listed
+mnt_q="host=$host&project=$PROJECT-mnt&dir=$MNT&file=.env"
+mnt_json=$(api GET "/api/v1/stack-file?$mnt_q")
+inode_before=$(stat -c %i "$MNT/.env")
+python3 -I -c 'import json,sys; print(json.dumps({"host":sys.argv[1],"project":sys.argv[2],"dir":sys.argv[3],"file":".env","content":"GREETING=two\n","base_hash":sys.argv[4]}))' \
+  "$host" "$PROJECT-mnt" "$MNT" "$(field 'd["hash"]' <<<"$mnt_json")" > "$T/mnt.json"
+api PUT /api/v1/stack-file "$(cat "$T/mnt.json")" >/dev/null
+[ "$(stat -c %i "$MNT/.env")" = "$inode_before" ] || die "a mounted file was replaced, not written in place"
+[ "$(docker exec "$PROJECT-mnt-app-1" cat /mounted.env)" = "GREETING=two" ] || die "the container does not see the saved file"
+(cd "$MNT" && docker compose down --timeout 1) >/dev/null 2>&1
 
 step "rules: findings from real compose config, a waiver, an edit, an invalid expression"
 RWEB="$T/stacks/$PROJECT-web"
