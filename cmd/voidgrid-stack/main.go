@@ -79,7 +79,7 @@ func runAgent(ctx context.Context, cfg config.Agent) (err error) {
 	}
 	lis, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Listen)
 	if err != nil {
-		return fmt.Errorf("VGST_AGENT_LISTEN: %w", err)
+		return fmt.Errorf("VGSTACK_AGENT_LISTEN: %w", err)
 	}
 	server := a.Server(agent.Host{DockerSocket: cfg.DockerSocket, StackDirs: cfg.StackDirs})
 	defer server.Stop()
@@ -112,15 +112,15 @@ func runAgent(ctx context.Context, cfg config.Agent) (err error) {
 func registration(cfg config.Agent, lis net.Listener) (agent.RegisterConfig, error) {
 	out := agent.RegisterConfig{Server: cfg.Server}
 	if cfg.Server == "" || cfg.Token == "" {
-		return out, errors.New("set VGST_SERVER (host:port of the server's registration port) and VGST_TOKEN (the join token on the server's Hosts page)")
+		return out, errors.New("set VGSTACK_SERVER (host:port of the server's registration port) and VGSTACK_TOKEN (the join token on the server's Hosts page)")
 	}
 	var err error
 	if out.Token, err = enroll.Parse(cfg.Token); err != nil {
-		return out, fmt.Errorf("VGST_TOKEN: %w", err)
+		return out, fmt.Errorf("VGSTACK_TOKEN: %w", err)
 	}
 	address, ok := lis.Addr().(*net.TCPAddr)
 	if !ok || address.Port < 1 || address.Port > math.MaxUint16 {
-		return out, errors.New("VGST_AGENT_LISTEN: not a TCP port")
+		return out, errors.New("VGSTACK_AGENT_LISTEN: not a TCP port")
 	}
 	out.ListenPort = int32(address.Port)
 	return out, nil

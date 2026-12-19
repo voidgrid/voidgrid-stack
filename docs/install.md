@@ -43,9 +43,9 @@ Server settings, all environment variables:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VGST_LISTEN_ADDR` | `127.0.0.1:8800`; the image sets `0.0.0.0:8800` | where the web UI and API listen |
-| `VGST_REGISTER_ADDR` | `127.0.0.1:8801`; the image sets `0.0.0.0:8801` | where agents register |
-| `VGST_DATA` | `/data` | the data directory: mount a volume here |
+| `VGSTACK_LISTEN_ADDR` | `127.0.0.1:8800`; the image sets `0.0.0.0:8800` | where the web UI and API listen |
+| `VGSTACK_REGISTER_ADDR` | `127.0.0.1:8801`; the image sets `0.0.0.0:8801` | where agents register |
+| `VGSTACK_DATA` | `/data` | the data directory: mount a volume here |
 
 Mount `/data` as a volume owned by 1000:1000, or the server cannot start. The server never touches the Docker socket
 and needs no stack directories.
@@ -82,19 +82,19 @@ socket is as good as root on that host.**
 1. Create `.env` from `.env.example` and set:
    - `DOCKER_GID`: the group that owns the socket, from `stat -c %g /var/run/docker.sock`. The agent runs as 1000:1000
      and gets socket access through this group.
-   - `VGST_TOKEN`: the join token from the server's Hosts page.
+   - `VGSTACK_TOKEN`: the join token from the server's Hosts page.
 1. Set the agent's environment (see below), start it, and approve it on the server (see "Adding a host").
 
 Agent settings:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VGST_SERVER` | none, required | `host:port` of the server's registration port (8801), as reachable from this host |
-| `VGST_TOKEN` | none, required | the join token. It only lets an agent ask to join; you approve it |
-| `VGST_STACK_DIRS` | none | comma-separated stack directories |
-| `VGST_AGENT_LISTEN` | `:8802` | where the server reaches the agent |
-| `VGST_DATA` | `/data` | the agent's data directory: key, certificate, kept logs, file copies |
-| `VGST_DOCKER_SOCKET` | `/var/run/docker.sock` | the Docker socket inside the container |
+| `VGSTACK_SERVER` | none, required | `host:port` of the server's registration port (8801), as reachable from this host |
+| `VGSTACK_TOKEN` | none, required | the join token. It only lets an agent ask to join; you approve it |
+| `VGSTACK_STACK_DIRS` | none | comma-separated stack directories |
+| `VGSTACK_AGENT_LISTEN` | `:8802` | where the server reaches the agent |
+| `VGSTACK_DATA` | `/data` | the agent's data directory: key, certificate, kept logs, file copies |
+| `VGSTACK_DOCKER_SOCKET` | `/var/run/docker.sock` | the Docker socket inside the container |
 
 Volumes an agent needs:
 

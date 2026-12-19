@@ -3,8 +3,8 @@
 # docs/install.md.
 #
 # 1. mkdir -p agent-data && sudo chown 1000:1000 agent-data
-# 2. Put DOCKER_GID and VGST_TOKEN in .env (see .env.example).
-# 3. Set VGST_SERVER below to the server's registration port, as reachable from this host.
+# 2. Put DOCKER_GID and VGSTACK_TOKEN in .env (see .env.example).
+# 3. Set VGSTACK_SERVER below to the server's registration port, as reachable from this host.
 # 4. docker compose up -d, then approve the host on the server's Hosts page. Give it the address the
 #    server reaches this agent at, <this host>:8802.
 services:
@@ -23,10 +23,10 @@ services:
       - "8802:8802"
     environment:
       # host:port of the server's registration port (8801).
-      VGST_SERVER: server.example.com:8801
-      VGST_TOKEN: ${VGST_TOKEN:?set VGST_TOKEN in .env to the join token from the server's Hosts page}
+      VGSTACK_SERVER: server.example.com:8801
+      VGSTACK_TOKEN: ${VGSTACK_TOKEN:?set VGSTACK_TOKEN in .env to the join token from the server's Hosts page}
       # Comma-separated. Each must be mounted below at the same path as on the host.
-      VGST_STACK_DIRS: /opt/stacks
+      VGSTACK_STACK_DIRS: /opt/stacks
     volumes:
       # The agent's key and certificate. Losing them means enrolling again.
       - ./agent-data:/data

@@ -62,7 +62,7 @@ services:
     user: "$(id -u):$(id -g)"
     security_opt: ["label=disable"]
     environment:
-      VGST_STACK_DIRS: $T/stacks
+      VGSTACK_STACK_DIRS: $T/stacks
     volumes: !override
       - $T/agent-data:/data
       - /var/run/docker.sock:/var/run/docker.sock
@@ -77,7 +77,7 @@ curl -sS --fail -c "$T/jar" --data-urlencode "token=$setup" "$WEB/setup" >/dev/n
 join=$(api GET /api/v1/join-token | field 'd["token"]')
 
 step "start the agent; it waits for approval"
-echo "VGST_TOKEN=$join" >> "$T/.env"
+echo "VGSTACK_TOKEN=$join" >> "$T/.env"
 compose up -d agent >/dev/null 2>&1
 pending() { [ "$(api GET /api/v1/registrations | field 'len(d["registrations"])')" = 1 ]; }
 wait_for 30 "a pending agent" pending
@@ -87,7 +87,7 @@ compose logs agent --no-color | grep "fingerprint=$fingerprint" >/dev/null || di
 step "a wrong token is refused"
 wrong="vgst1-$(printf 'a%.0s' $(seq 32))-${join##*-}"
 docker run -d --name "$PROJECT-wrong" --network "${PROJECT}_default" --user "$(id -u)" --tmpfs "/data:uid=$(id -u)" \
-  -e VGST_SERVER=server:8801 -e "VGST_TOKEN=$wrong" "$IMAGE" agent >/dev/null
+  -e VGSTACK_SERVER=server:8801 -e "VGSTACK_TOKEN=$wrong" "$IMAGE" agent >/dev/null
 refused() { docker logs "$PROJECT-wrong" 2>&1 | grep 'wrong join token' >/dev/null; }
 wait_for 30 "the refusal" refused
 pending || die "the wrong token added a registration"
@@ -119,11 +119,11 @@ services:
       test: ["CMD", "true"]
       interval: 1s
 YAML
-# The agent has VGST_SERVER set; a stack must not see it.
+# The agent has VGSTACK_SERVER set; a stack must not see it.
 cat > "$T/stacks/off/compose.yaml" <<'YAML'
 services:
   app:
-    image: "example/${VGST_SERVER:-clean}"
+    image: "example/${VGSTACK_SERVER:-clean}"
     environment:
       SECRET: e2e-secret-value
 YAML

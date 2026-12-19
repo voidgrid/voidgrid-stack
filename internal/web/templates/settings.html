@@ -2,6 +2,11 @@
 {{with .Data}}
 {{if .Codes}}{{template "codes" .Codes}}{{end}}
 <h2>Single sign-on (OIDC)</h2>
+<div class="card form">
+  <p class="hint">Register this redirect URL with your provider (copy it as is). It is built from the address you
+    are using now; if the server sits behind a proxy, check that it is your public address.</p>
+  <input readonly value="{{.CallbackURL}}" aria-label="Redirect URL to register">
+</div>
 <form class="card form" method="post" action="/settings/oidc">
   <label class="check"><input type="checkbox" name="enabled"{{if .OIDC.Issuer}} checked{{end}}> Enabled</label>
   <label>Issuer URL <input name="issuer" value="{{.OIDC.Issuer}}" placeholder="https://auth.example.com"></label>

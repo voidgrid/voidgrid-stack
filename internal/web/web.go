@@ -262,6 +262,7 @@ type settingsData struct {
 	HasSecret     bool
 	Total, Unused int
 	Codes         []string
+	CallbackURL   string // the redirect URL to register, from the address in use
 }
 
 func (u *ui) settings(w http.ResponseWriter, r *http.Request, status int, p page) {
@@ -276,6 +277,7 @@ func (u *ui) settings(w http.ResponseWriter, r *http.Request, status int, p page
 	}
 	data.OIDC.ClientSecret = "" // never sent back to the browser
 	data.Emails = strings.Join(data.OIDC.AllowedEmails, ", ")
+	data.CallbackURL = callbackURL(r)
 	var err error
 	if data.Total, data.Unused, err = u.db.RecoveryCodes(r.Context()); err != nil {
 		fail(w, err)
@@ -283,6 +285,17 @@ func (u *ui) settings(w http.ResponseWriter, r *http.Request, status int, p page
 	}
 	p.Title, p.Nav, p.Data = "Settings", "settings", data
 	u.render(w, r, status, "settings", p)
+}
+
+// callbackURL is the redirect URL to register with the provider, built from the
+// address the page was opened at. Behind a proxy that rewrites the host, the
+// public address may differ, so the settings page says to check it.
+func callbackURL(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host + "/auth/callback"
 }
 
 func (u *ui) saveOIDC(w http.ResponseWriter, r *http.Request) {

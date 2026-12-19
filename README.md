@@ -29,18 +29,18 @@ version tag is pushed.
 
 | Variable | Used by | Meaning |
 | --- | --- | --- |
-| `VGST_LISTEN_ADDR` | server | Where it listens. Default `127.0.0.1:8800`, `0.0.0.0:8800` in the image. |
-| `VGST_REGISTER_ADDR` | server | Where agents register. Default `127.0.0.1:8801`, `0.0.0.0:8801` in the image. |
-| `VGST_DATA` | both | Directory for the database (server) or the key (agent). Default `/data`. |
-| `VGST_SERVER` | agent | `host:port` of the server's registration port. |
-| `VGST_TOKEN` | agent | The join token from the server's Hosts page. |
-| `VGST_AGENT_LISTEN` | agent | Where the server reaches the agent. Default `:8802`. |
-| `VGST_STACK_DIRS` | agent | Comma-separated stack directories, at the same paths as on the host. |
-| `VGST_DOCKER_SOCKET` | agent | Default `/var/run/docker.sock`. |
+| `VGSTACK_LISTEN_ADDR` | server | Where it listens. Default `127.0.0.1:8800`, `0.0.0.0:8800` in the image. |
+| `VGSTACK_REGISTER_ADDR` | server | Where agents register. Default `127.0.0.1:8801`, `0.0.0.0:8801` in the image. |
+| `VGSTACK_DATA` | both | Directory for the database (server) or the key (agent). Default `/data`. |
+| `VGSTACK_SERVER` | agent | `host:port` of the server's registration port. |
+| `VGSTACK_TOKEN` | agent | The join token from the server's Hosts page. |
+| `VGSTACK_AGENT_LISTEN` | agent | Where the server reaches the agent. Default `:8802`. |
+| `VGSTACK_STACK_DIRS` | agent | Comma-separated stack directories, at the same paths as on the host. |
+| `VGSTACK_DOCKER_SOCKET` | agent | Default `/var/run/docker.sock`. |
 
 ## Adding a host
 
-1. Give the agent `VGST_SERVER` and the join token from the Hosts page, and start it.
+1. Give the agent `VGSTACK_SERVER` and the join token from the Hosts page, and start it.
 2. It appears under "Waiting for approval". Check that the fingerprint matches the one in the agent's log. The token
    only lets an agent ask: the fingerprint is how you know which one you are approving.
 3. Set the address the server should dial, and approve.

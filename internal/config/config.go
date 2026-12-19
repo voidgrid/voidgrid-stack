@@ -26,10 +26,10 @@ type Agent struct {
 func LoadServer(getenv func(string) string) Server {
 	or := orDefault(getenv)
 	return Server{
-		ListenAddr: or("VGST_LISTEN_ADDR", "127.0.0.1:8800"),
-		DataDir:    or("VGST_DATA", "/data"),
+		ListenAddr: or("VGSTACK_LISTEN_ADDR", "127.0.0.1:8800"),
+		DataDir:    or("VGSTACK_DATA", "/data"),
 
-		RegisterAddr: or("VGST_REGISTER_ADDR", "127.0.0.1:8801"),
+		RegisterAddr: or("VGSTACK_REGISTER_ADDR", "127.0.0.1:8801"),
 	}
 }
 
@@ -37,18 +37,18 @@ func LoadServer(getenv func(string) string) Server {
 func LoadAgent(getenv func(string) string) Agent {
 	or := orDefault(getenv)
 	var dirs []string
-	for _, d := range strings.Split(getenv("VGST_STACK_DIRS"), ",") {
+	for _, d := range strings.Split(getenv("VGSTACK_STACK_DIRS"), ",") {
 		if d = strings.TrimSpace(d); d != "" {
 			dirs = append(dirs, d)
 		}
 	}
 	return Agent{
-		DataDir: or("VGST_DATA", "/data"),
-		Server:  getenv("VGST_SERVER"),
-		Token:   getenv("VGST_TOKEN"),
-		Listen:  or("VGST_AGENT_LISTEN", ":8802"),
+		DataDir: or("VGSTACK_DATA", "/data"),
+		Server:  getenv("VGSTACK_SERVER"),
+		Token:   getenv("VGSTACK_TOKEN"),
+		Listen:  or("VGSTACK_AGENT_LISTEN", ":8802"),
 
-		DockerSocket: or("VGST_DOCKER_SOCKET", "/var/run/docker.sock"),
+		DockerSocket: or("VGSTACK_DOCKER_SOCKET", "/var/run/docker.sock"),
 		StackDirs:    dirs,
 	}
 }
