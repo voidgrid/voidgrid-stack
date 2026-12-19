@@ -9,4 +9,4 @@
 <pre class="output" id="output" data-job="{{.Job.ID}}" data-next="{{.Next}}" data-status="{{.Job.Status}}">{{.Output}}</pre>
 {{end}}
 {{end}}
-{{define "scripts"}}<script src="/static/job.js" defer></script>{{end}}
+{{define "scripts"}}<script src="/static/job.js?v={{.Assets}}" defer></script>{{end}}

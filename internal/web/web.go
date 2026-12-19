@@ -5,7 +5,9 @@ package web
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"html/template"
 	"io/fs"
@@ -13,6 +15,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
@@ -58,10 +61,12 @@ type page struct {
 	Title   string
 	Nav     string
 	Version string
-	User    string // "" when not signed in
-	Error   string
-	Notice  string
-	Data    any
+	// Assets changes whenever a static file does; it is the ?v= on their URLs.
+	Assets string
+	User   string // "" when not signed in
+	Error  string
+	Notice string
+	Data   any
 	// Nonce is the request's CSP nonce, for scripts that add styles.
 	Nonce string
 }
@@ -73,6 +78,38 @@ type ui struct {
 	fleet  *fleet.Fleet
 }
 
+// assetVersion is a short hash of every embedded static file. Pages put it on the
+// URLs of their stylesheet and scripts, so a browser can keep them until one changes.
+var assetVersion = sync.OnceValue(func() string {
+	h := sha256.New()
+	_ = fs.WalkDir(files, "static", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := files.ReadFile(path)
+		if err == nil {
+			h.Write([]byte(path))
+			h.Write(b)
+		}
+		return err
+	})
+	return hex.EncodeToString(h.Sum(nil))[:12]
+})
+
+// cacheStatic lets browsers keep a versioned static file for good. Embedded files
+// carry no modification time, so without this every page load would fetch the
+// stylesheet again, and the page would paint unthemed until it arrived.
+func cacheStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("v") == assetVersion() {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // Register adds the pages and their static files to mux.
 func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents *registry.Registry, fl *fleet.Fleet) {
 	static, err := fs.Sub(files, "static")
@@ -80,7 +117,7 @@ func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents
 		panic(err) // the directory is embedded above
 	}
 	u := &ui{auth: service, db: db, agents: agents, fleet: fl}
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static))))
 	mux.HandleFunc("GET /{$}", u.hosts)
 	mux.HandleFunc("GET /stacks", u.stacks)
 	mux.HandleFunc("GET /stack", u.stack)
@@ -137,6 +174,7 @@ func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents
 // gives a 500 and not half a page. Pages are never cached: some show secrets.
 func (u *ui) render(w http.ResponseWriter, r *http.Request, status int, name string, p page) {
 	p.Version = version.Version
+	p.Assets = assetVersion()
 	p.Nonce = csp.Nonce(r.Context())
 	if who, ok := auth.From(r.Context()); ok {
 		p.User = who.Name

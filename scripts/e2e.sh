@@ -311,6 +311,9 @@ grep -q '/static/editor.js' <<<"$edit_page" || die "the edit page does not load 
 csp_nonce=$(grep -io "style-src 'self' 'nonce-[^']*'" "$T/edit.headers" | sed "s/.*nonce-//; s/'//")
 [ -n "$csp_nonce" ] && grep -q "name=\"csp-nonce\" content=\"$csp_nonce\"" <<<"$edit_page" || die "the page's nonce does not match its policy"
 [ "$(curl -sS --fail "$WEB/static/editor.js" | wc -c)" -gt 100000 ] || die "the editor script is not served"
+css_url=$(grep -o '/static/terminal.css?v=[0-9a-f]*' <<<"$edit_page" | head -1)
+[ -n "$css_url" ] || die "the stylesheet URL has no version"
+curl -sSI --fail "$WEB$css_url" | grep -qi '^cache-control:.*immutable' || die "the versioned stylesheet is not cached"
 nofile=$(curl -sS --fail -b "$T/jar" -X POST -H 'Content-Type: application/json' -d "{\"host\":\"$host\",\"project\":\"$PROJECT-web\",\"dir\":\"$WEBDIR\",\"file\":\"\",\"content\":\"\"}" "$WEB/api/v1/stack-file/preview")
 [ "$(field '[(s["change"], s.get("drifted", False)) for s in d["services"]]' <<<"$nofile")" = "[('recreate', True), ('recreate', False)]" ] && [ "$(field 'd["needs_confirmation"]' <<<"$nofile")" = True ] ||
   die "an .env edited on disk was not seen as drift: $nofile"
