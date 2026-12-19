@@ -1,4 +1,6 @@
-# Example deployment: the server, and the agent for the server's own host.
+# Example deployment: the server, and the agent for the server's own host. Everything to set is explained in
+# docs/install.md; .env.example lists the two values that go in .env. For an agent on another host, see
+# docker-compose.agent.example.yml.
 #
 # 1. Create the data directories, owned by the containers' user, and tell Compose the group that
 #    owns the Docker socket:
@@ -18,7 +20,7 @@
 # <this server>:8801, publish "8802:8802", and approve it with that host's address.
 services:
   server:
-    image: ghcr.io/voidgrid/voidgrid-stack:latest
+    image: ghcr.io/voidgrid/voidgrid-stack:v0.1.0-rc1
     command: ["server"]
     restart: unless-stopped
     user: "1000:1000"
@@ -40,7 +42,7 @@ services:
       - ALL
 
   agent:
-    image: ghcr.io/voidgrid/voidgrid-stack:latest
+    image: ghcr.io/voidgrid/voidgrid-stack:v0.1.0-rc1
     command: ["agent"]
     restart: unless-stopped
     user: "1000:1000"

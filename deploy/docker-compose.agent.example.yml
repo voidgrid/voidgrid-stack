@@ -1,0 +1,41 @@
+# An agent for another Docker host, to manage it from a server running elsewhere. The server's own host
+# uses the agent service in docker-compose.example.yml instead. Everything to set is explained in
+# docs/install.md.
+#
+# 1. mkdir -p agent-data && sudo chown 1000:1000 agent-data
+# 2. Put DOCKER_GID and VGST_TOKEN in .env (see .env.example).
+# 3. Set VGST_SERVER below to the server's registration port, as reachable from this host.
+# 4. docker compose up -d, then approve the host on the server's Hosts page. Give it the address the
+#    server reaches this agent at, <this host>:8802.
+services:
+  agent:
+    image: ghcr.io/voidgrid/voidgrid-stack:v0.1.0-rc1
+    command: ["agent"]
+    restart: unless-stopped
+    user: "1000:1000"
+    # Lets the agent use the Docker socket. That access is as good as root on this host.
+    group_add:
+      - "${DOCKER_GID:?set DOCKER_GID in .env to the group of /var/run/docker.sock}"
+    # The name suggested for this host on the server.
+    hostname: my-docker-host
+    ports:
+      # The server dials this. Publish it only to the network the server is on.
+      - "8802:8802"
+    environment:
+      # host:port of the server's registration port (8801).
+      VGST_SERVER: server.example.com:8801
+      VGST_TOKEN: ${VGST_TOKEN:?set VGST_TOKEN in .env to the join token from the server's Hosts page}
+      # Comma-separated. Each must be mounted below at the same path as on the host.
+      VGST_STACK_DIRS: /opt/stacks
+    volumes:
+      # The agent's key and certificate. Losing them means enrolling again.
+      - ./agent-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Read-write, at the same path as on the host: compose runs here and names these paths.
+      - /opt/stacks:/opt/stacks
+    security_opt:
+      - no-new-privileges:true
+      # On a host where Docker enforces SELinux, the socket also needs:
+      # - label=disable
+    cap_drop:
+      - ALL

@@ -21,8 +21,11 @@ One image, `ghcr.io/voidgrid/voidgrid-stack`, with two roles:
 
 ## Running it
 
-[deploy/docker-compose.example.yml](deploy/docker-compose.example.yml) runs both roles. Images are published when
-a version tag is pushed.
+[docs/install.md](docs/install.md) lists everything to set up: ports, volumes, the Docker socket group, the join
+token, single sign-on and upgrades. [deploy/docker-compose.example.yml](deploy/docker-compose.example.yml) runs both
+roles on one host, [deploy/docker-compose.agent.example.yml](deploy/docker-compose.agent.example.yml) is an agent for
+another host, and [deploy/.env.example](deploy/.env.example) lists what goes in `.env`. Images are published when a
+version tag is pushed.
 
 | Variable | Used by | Meaning |
 | --- | --- | --- |
