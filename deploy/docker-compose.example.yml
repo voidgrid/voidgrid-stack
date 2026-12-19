@@ -20,7 +20,7 @@
 # <this server>:8801, publish "8802:8802", and approve it with that host's address.
 services:
   server:
-    image: ghcr.io/voidgrid/voidgrid-stack:v0.1.0-rc1
+    image: ghcr.io/voidgrid/voidgrid-stack:v0.1.0-rc2
     command: ["server"]
     restart: unless-stopped
     user: "1000:1000"
@@ -42,7 +42,7 @@ services:
       - ALL
 
   agent:
-    image: ghcr.io/voidgrid/voidgrid-stack:v0.1.0-rc1
+    image: ghcr.io/voidgrid/voidgrid-stack:v0.1.0-rc2
     command: ["agent"]
     restart: unless-stopped
     user: "1000:1000"

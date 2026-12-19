@@ -9,7 +9,7 @@
 #    server reaches this agent at, <this host>:8802.
 services:
   agent:
-    image: ghcr.io/voidgrid/voidgrid-stack:v0.1.0-rc1
+    image: ghcr.io/voidgrid/voidgrid-stack:v0.1.0-rc2
     command: ["agent"]
     restart: unless-stopped
     user: "1000:1000"

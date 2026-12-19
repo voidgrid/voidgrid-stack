@@ -3,7 +3,7 @@
 One image, `ghcr.io/voidgrid/voidgrid-stack`, runs as the **server** (web UI, API, database) or as an **agent** (one on
 each Docker host). Run one server, and one agent for every host you want to manage, including the server's own.
 
-Only pre-release tags exist so far, so there is no `latest` yet: use a version tag such as `v0.1.0-rc1`.
+Only pre-release tags exist so far, so there is no `latest` yet: use a version tag such as `v0.1.0-rc2`.
 
 ## What you need
 
