@@ -78,6 +78,7 @@ type Fleet struct {
 	listed map[string]listed         // by host ID; never stored, the hosts hold the truth
 	live   map[string]*outbuf.Buffer // output of jobs being followed, by job ID
 	avail  map[string]availability   // what the last update check of a stack found
+	batch  batches
 }
 
 // New returns a Fleet that dials with client, a certificate issued by ca. Jobs

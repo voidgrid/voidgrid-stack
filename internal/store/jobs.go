@@ -110,31 +110,66 @@ func (s *Store) jobs(ctx context.Context, query string, arg any) (out []Job, err
 
 // StackProfiles returns the profiles chosen for each stack of a host, by
 // directory and project.
-func (s *Store) StackProfiles(ctx context.Context, hostID string) (out map[[2]string][]string, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT dir, project, profiles FROM stack_settings WHERE host_id = ?`, hostID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { err = errors.Join(err, rows.Close()) }()
-	out = map[[2]string][]string{}
-	for rows.Next() {
-		var dir, project, profiles string
-		if err := rows.Scan(&dir, &project, &profiles); err != nil {
-			return nil, err
-		}
-		out[[2]string{dir, project}] = strings.Split(profiles, ",")
-	}
-	return out, rows.Err()
+func (s *Store) StackProfiles(ctx context.Context, hostID string) (map[[2]string][]string, error) {
+	profiles, _, err := s.stackSettings(ctx, hostID)
+	return profiles, err
 }
 
-// SetStackProfiles chooses the profiles for a stack; none removes the setting.
-func (s *Store) SetStackProfiles(ctx context.Context, hostID, dir, project string, profiles []string) error {
-	if len(profiles) == 0 {
-		_, err := s.db.ExecContext(ctx, `DELETE FROM stack_settings WHERE host_id = ? AND dir = ? AND project = ?`, hostID, dir, project)
-		return err
+// StackIngress returns the stacks of a host marked as ingress, by directory and
+// project.
+func (s *Store) StackIngress(ctx context.Context, hostID string) (map[[2]string]bool, error) {
+	_, ingress, err := s.stackSettings(ctx, hostID)
+	return ingress, err
+}
+
+func (s *Store) stackSettings(ctx context.Context, hostID string) (profiles map[[2]string][]string, ingress map[[2]string]bool, err error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT dir, project, profiles, ingress FROM stack_settings WHERE host_id = ?`, hostID)
+	if err != nil {
+		return nil, nil, err
 	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	profiles, ingress = map[[2]string][]string{}, map[[2]string]bool{}
+	for rows.Next() {
+		var dir, project, list string
+		var mark int
+		if err := rows.Scan(&dir, &project, &list, &mark); err != nil {
+			return nil, nil, err
+		}
+		if list != "" {
+			profiles[[2]string{dir, project}] = strings.Split(list, ",")
+		}
+		ingress[[2]string{dir, project}] = mark != 0
+	}
+	return profiles, ingress, rows.Err()
+}
+
+// SetStackProfiles chooses the profiles for a stack; none removes the choice.
+func (s *Store) SetStackProfiles(ctx context.Context, hostID, dir, project string, profiles []string) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO stack_settings (host_id, dir, project, profiles) VALUES (?, ?, ?, ?)
 		ON CONFLICT (host_id, dir, project) DO UPDATE SET profiles = excluded.profiles`,
 		hostID, dir, project, strings.Join(profiles, ","))
+	if err != nil {
+		return err
+	}
+	return s.tidySettings(ctx, hostID, dir, project)
+}
+
+// SetStackIngress marks a stack as ingress, or not.
+func (s *Store) SetStackIngress(ctx context.Context, hostID, dir, project string, ingress bool) error {
+	mark := 0
+	if ingress {
+		mark = 1
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO stack_settings (host_id, dir, project, profiles, ingress) VALUES (?, ?, ?, '', ?)
+		ON CONFLICT (host_id, dir, project) DO UPDATE SET ingress = excluded.ingress`, hostID, dir, project, mark)
+	if err != nil {
+		return err
+	}
+	return s.tidySettings(ctx, hostID, dir, project)
+}
+
+// tidySettings drops a row that chooses nothing.
+func (s *Store) tidySettings(ctx context.Context, hostID, dir, project string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM stack_settings WHERE host_id = ? AND dir = ? AND project = ? AND profiles = '' AND ingress = 0`, hostID, dir, project)
 	return err
 }

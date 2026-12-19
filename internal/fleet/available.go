@@ -25,8 +25,9 @@ const (
 // availability is what the last check of a stack found. Like the stacks, it is
 // memory only: the registries hold the truth and it is asked again.
 type availability struct {
-	count int
-	at    time.Time
+	count    int
+	services []UpdateInfo
+	at       time.Time
 }
 
 func availKey(hostID, dir, project string) string { return hostID + "\x00" + dir + "\x00" + project }
@@ -45,7 +46,7 @@ func countAvailable(u Updates) int {
 
 func (f *Fleet) noteUpdates(ref FileRef, u Updates) {
 	f.mu.Lock()
-	f.avail[availKey(ref.HostID, ref.Dir, ref.Project)] = availability{count: countAvailable(u), at: time.Now()}
+	f.avail[availKey(ref.HostID, ref.Dir, ref.Project)] = availability{count: countAvailable(u), services: u.Services, at: time.Now()}
 	f.mu.Unlock()
 }
 

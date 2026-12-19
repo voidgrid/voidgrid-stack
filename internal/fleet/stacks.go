@@ -64,6 +64,10 @@ func (f *Fleet) Stacks(ctx context.Context) ([]HostStacks, error) {
 		if err != nil {
 			return nil, err
 		}
+		ingress, err := f.db.StackIngress(ctx, h.ID)
+		if err != nil {
+			return nil, err
+		}
 		waivers, err := f.db.Waivers(ctx, h.ID)
 		if err != nil {
 			return nil, err
@@ -74,6 +78,7 @@ func (f *Fleet) Stacks(ctx context.Context) ([]HostStacks, error) {
 			s.Profiles = profiles[[2]string{s.Dir, s.Project}] // s is a copy
 			s.Findings, s.Waived = applyWaivers(s, titles, waivers, time.Now())
 			s.UpdatesAvailable = availableFor(f.avail, h, s, time.Now())
+			s.Ingress = ingress[[2]string{s.Dir, s.Project}]
 			list[i] = s
 		}
 		var broken []RuleError

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
+	"github.com/voidgrid/voidgrid-stack/internal/csp"
 	"github.com/voidgrid/voidgrid-stack/internal/fleet"
 	"github.com/voidgrid/voidgrid-stack/internal/registry"
 	"github.com/voidgrid/voidgrid-stack/internal/stacks"
@@ -34,8 +35,9 @@ var funcs = template.FuncMap{
 		}
 		return t.Local().Format("2006-01-02 15:04 MST")
 	},
-	"join":  strings.Join,
-	"short": short,
+	"join":       strings.Join,
+	"short":      short,
+	"stackValue": stackValue,
 	// counts is a stack's running containers and all of them.
 	"counts": func(s stacks.Stack) []int {
 		running, total := s.Running()
@@ -45,7 +47,7 @@ var funcs = template.FuncMap{
 
 var pages = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
-	for _, name := range []string{"hosts", "stacks", "stack", "logs", "edit", "apply", "updates", "snapshot", "rules", "containers", "jobs", "job", "confirm", "error", "setup", "signin", "settings", "tokens", "audit"} {
+	for _, name := range []string{"hosts", "stacks", "stack", "logs", "edit", "apply", "updates", "snapshot", "rules", "available", "batch", "containers", "jobs", "job", "confirm", "error", "setup", "signin", "settings", "tokens", "audit"} {
 		out[name] = template.Must(template.New(name).Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/"+name+".html"))
 	}
 	return out
@@ -60,6 +62,8 @@ type page struct {
 	Error   string
 	Notice  string
 	Data    any
+	// Nonce is the request's CSP nonce, for scripts that add styles.
+	Nonce string
 }
 
 type ui struct {
@@ -90,6 +94,10 @@ func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents
 	mux.HandleFunc("GET /stack/updates", u.updatesPage)
 	mux.HandleFunc("POST /stack/update", u.update)
 	mux.HandleFunc("POST /stack/rollback", u.rollback)
+	mux.HandleFunc("GET /updates", u.availablePage)
+	mux.HandleFunc("POST /updates/batch", u.startBatch)
+	mux.HandleFunc("GET /updates/batch", u.batchPage)
+	mux.HandleFunc("POST /stack/ingress", u.setIngress)
 	mux.HandleFunc("GET /rules", u.rulesPage)
 	mux.HandleFunc("POST /rules/save", u.saveRule)
 	mux.HandleFunc("POST /rules/delete", u.deleteRule)
@@ -129,6 +137,7 @@ func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents
 // gives a 500 and not half a page. Pages are never cached: some show secrets.
 func (u *ui) render(w http.ResponseWriter, r *http.Request, status int, name string, p page) {
 	p.Version = version.Version
+	p.Nonce = csp.Nonce(r.Context())
 	if who, ok := auth.From(r.Context()); ok {
 		p.User = who.Name
 	}

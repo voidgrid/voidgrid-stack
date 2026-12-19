@@ -39,5 +39,12 @@
   </tr>
   {{else}}<tr><td colspan="5" class="hint">The stack has no services with an image.</td></tr>{{end}}
 </table></div>
+{{if and (not .Review.Error) .AnyBatchable}}
+<form method="post" action="/updates/batch" class="actions">
+  <input type="hidden" name="stack" value="{{stackValue .HostID .Project .Dir}}">
+  <button type="submit" class="danger">Update every service that has a new image, one at a time</button>
+  <span class="hint">A later tag is not included. It stops at the first update that fails.</span>
+</form>
+{{end}}
 {{end}}
 {{end}}

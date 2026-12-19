@@ -104,6 +104,16 @@
   <button class="plain" type="submit">Save</button>
 </form>
 <p class="hint">Comma-separated compose profiles to include whenever an action runs on this stack. They are kept on the server, and the stack's files are not touched.</p>
+
+<h2>Ingress</h2>
+<form class="row" method="post" action="/stack/ingress">
+  <input type="hidden" name="host" value="{{.Host.Host.ID}}">
+  <input type="hidden" name="project" value="{{.Stack.Project}}">
+  <input type="hidden" name="dir" value="{{.Stack.Dir}}">
+  <label class="check"><input type="checkbox" name="ingress" value="yes"{{if .Stack.Ingress}} checked{{end}}> This stack carries the others' traffic</label>
+  <button class="plain" type="submit">Save</button>
+</form>
+<p class="hint">In a batch of updates an ingress stack goes last, after everything else has succeeded. It is kept on the server.</p>
 {{end}}
 {{end}}
 {{define "action"}}<form method="post" action="/jobs">

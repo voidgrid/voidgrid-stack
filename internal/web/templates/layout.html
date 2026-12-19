@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · voidgrid-stack</title>
 <link rel="icon" href="data:,">
+<meta name="csp-nonce" content="{{.Nonce}}">
 <link rel="stylesheet" href="/static/terminal.css">
 </head>
 <body>
@@ -15,6 +16,7 @@
     <a href="/"{{if eq .Nav "hosts"}} class="on"{{end}}>Hosts</a>
     <a href="/stacks"{{if eq .Nav "stacks"}} class="on"{{end}}>Stacks</a>
     <a href="/containers"{{if eq .Nav "containers"}} class="on"{{end}}>Containers</a>
+    <a href="/updates"{{if eq .Nav "updates"}} class="on"{{end}}>Updates</a>
     <a href="/rules"{{if eq .Nav "rules"}} class="on"{{end}}>Rules</a>
     <a href="/jobs"{{if eq .Nav "jobs"}} class="on"{{end}}>Jobs</a>
     <a href="/tokens"{{if eq .Nav "tokens"}} class="on"{{end}}>API tokens</a>

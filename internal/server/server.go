@@ -12,6 +12,7 @@ import (
 	"github.com/voidgrid/voidgrid-stack/internal/api"
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
 	"github.com/voidgrid/voidgrid-stack/internal/config"
+	"github.com/voidgrid/voidgrid-stack/internal/csp"
 	"github.com/voidgrid/voidgrid-stack/internal/fleet"
 	"github.com/voidgrid/voidgrid-stack/internal/pki"
 	"github.com/voidgrid/voidgrid-stack/internal/registry"
@@ -129,8 +130,15 @@ func handler(service *auth.Service, db *store.Store, agents *registry.Registry, 
 func secureHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
+		nonce, err := csp.NewNonce()
+		if err != nil {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		// Styles are the server's own, and those the editor adds, which carry the nonce.
 		h.Set("Content-Security-Policy",
-			"default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+			"default-src 'self'; style-src 'self' 'nonce-"+nonce+"'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+		r = r.WithContext(csp.With(r.Context(), nonce))
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		next.ServeHTTP(w, r)

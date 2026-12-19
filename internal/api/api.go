@@ -159,7 +159,7 @@ func Register(mux *http.ServeMux, service *auth.Service, db *store.Store, agents
 	registerJobs(api, service, db, fl)
 	registerLogs(api, fl)
 	registerFiles(api, service, fl)
-	registerUpdates(api, service, fl)
+	registerUpdates(api, service, fl, db)
 	registerSnapshots(api, fl)
 	registerRules(api, service, fl)
 

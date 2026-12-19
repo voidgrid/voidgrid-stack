@@ -75,6 +75,7 @@ pre.output { background: var(--card); border: 1px solid var(--line); padding: 12
 .actions { margin: 12px 0; }
 .actions form, td form { display: inline; }
 a.button { display: inline-block; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+.editor-host { margin: 0 0 12px; }
 textarea.editor { width: 100%; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--fg); tab-size: 2; resize: vertical; }
 pre.diff { max-height: 32em; overflow: auto; }
 h3 { margin: 18px 0 6px; }

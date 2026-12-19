@@ -22,6 +22,9 @@ type Stack struct {
 	// breaks with a waiver. The server fills them in.
 	Findings []Finding `json:"findings,omitempty"`
 	Waived   []Waived  `json:"waived,omitempty"`
+	// Ingress marks the stack that carries the others' traffic: in a batch of
+	// updates it goes last.
+	Ingress bool `json:"ingress,omitempty"`
 	// UpdatesAvailable is how many services had a newer image or tag when the
 	// stack was last checked, which is done now and then and after changes.
 	UpdatesAvailable int `json:"updates_available,omitempty"`

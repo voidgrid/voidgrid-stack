@@ -1,0 +1,32 @@
+{{define "content"}}
+{{with .Data}}
+<h2>Updates</h2>
+<p class="hint">Stacks whose images had an update when last checked. The server asks the registries every six hours, and again after a job on a stack; open
+  a stack's updates page to check it now. A batch updates one service at a time, stacks marked as ingress last. It skips a stack that differs from its files or uses
+  variables that are not set, and a service whose image changed since this list. If an update fails or is put back, the batch stops and the rest are not run.</p>
+{{with .Running}}<div class="notice">A batch is running: <a href="/updates/batch?id={{.ID}}">see how it is going</a>.</div>{{end}}
+{{if .Stacks}}
+<form method="post" action="/updates/batch">
+<div class="card"><table>
+  <tr><th></th><th>Stack</th><th>Host</th><th>Services with a new image</th><th>Later tag</th></tr>
+  {{range .Stacks}}
+  <tr>
+    <td>{{if .Batchable}}<input type="checkbox" name="stack" value="{{.Value}}" aria-label="{{.Project}}">{{end}}</td>
+    <td><a href="{{.URL}}">{{.Project}}</a>{{if .Ingress}} <span class="warn">ingress: goes last</span>{{end}}</td>
+    <td>{{.HostName}}</td>
+    <td>{{range .Batchable}}{{.Service}} <span class="hint">{{short .LocalDigest}} &rarr; {{short .RemoteDigest}}</span><br>{{else}}<span class="hint">none</span>{{end}}</td>
+    <td>{{range .Later}}{{.Service}} {{.NewTag}}{{if .MajorJump}} <span class="warn">major</span>{{end}}<br>{{else}}<span class="hint">none</span>{{end}}</td>
+  </tr>
+  {{end}}
+</table></div>
+<div class="actions"><button type="submit" class="danger">Update the chosen stacks</button></div>
+</form>
+{{else}}<div class="card"><p class="empty">No stack had an update when last checked.</p></div>{{end}}
+{{if .Recent}}
+<h3>Earlier batches <span class="hint">kept until the server restarts</span></h3>
+<div class="card"><table>
+  {{range .Recent}}<tr><td><a href="/updates/batch?id={{.ID}}">{{when .Started}}</a></td><td>{{.Actor}}</td><td>{{.Status}}</td><td>{{len .Items}} stack{{if gt (len .Items) 1}}s{{end}}</td></tr>{{end}}
+</table></div>
+{{end}}
+{{end}}
+{{end}}

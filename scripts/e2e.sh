@@ -305,6 +305,12 @@ bid=$(field 'd["backups"][0]["id"]' <<<"$backups")
 code=$(curl -sS -o /dev/null -w '%{http_code}' -b "$T/jar" -G --data-urlencode "host=$host" --data-urlencode "project=$PROJECT-web" --data-urlencode "dir=$WEBDIR" --data-urlencode "file=.env" --data-urlencode "id=../../x" "$WEB/api/v1/stack-file/backup")
 [ "$code" = 422 ] || die "a path as a copy's id gave $code, want 422"
 curl -sS --fail -b "$T/jar" -G --data-urlencode "host=$host" --data-urlencode "project=$PROJECT-web" --data-urlencode "dir=$WEBDIR" --data-urlencode "file=.env" --data-urlencode "backup=$bid" "$WEB/stack/edit" | grep 'GREETING=hello' >/dev/null || die "the editor does not show the kept copy"
+# The editor: its script is served, and the page's style policy carries the nonce it needs.
+edit_page=$(curl -sS --fail -D "$T/edit.headers" -b "$T/jar" -G --data-urlencode "host=$host" --data-urlencode "project=$PROJECT-web" --data-urlencode "dir=$WEBDIR" --data-urlencode "file=.env" "$WEB/stack/edit")
+grep -q '/static/editor.js' <<<"$edit_page" || die "the edit page does not load the editor"
+csp_nonce=$(grep -io "style-src 'self' 'nonce-[^']*'" "$T/edit.headers" | sed "s/.*nonce-//; s/'//")
+[ -n "$csp_nonce" ] && grep -q "name=\"csp-nonce\" content=\"$csp_nonce\"" <<<"$edit_page" || die "the page's nonce does not match its policy"
+[ "$(curl -sS --fail "$WEB/static/editor.js" | wc -c)" -gt 100000 ] || die "the editor script is not served"
 nofile=$(curl -sS --fail -b "$T/jar" -X POST -H 'Content-Type: application/json' -d "{\"host\":\"$host\",\"project\":\"$PROJECT-web\",\"dir\":\"$WEBDIR\",\"file\":\"\",\"content\":\"\"}" "$WEB/api/v1/stack-file/preview")
 [ "$(field '[(s["change"], s.get("drifted", False)) for s in d["services"]]' <<<"$nofile")" = "[('recreate', True), ('recreate', False)]" ] && [ "$(field 'd["needs_confirmation"]' <<<"$nofile")" = True ] ||
   die "an .env edited on disk was not seen as drift: $nofile"
@@ -451,6 +457,36 @@ upd_job /api/v1/stack-rollback "$(upd_body)"
 [ "$(job_status "$JOB")" = succeeded ] || die "the tag rollback ended as $(job_status "$JOB"): $(api GET "/api/v1/jobs/$JOB" | field 'd["output"]')"
 grep "image: $REPO:1.0" "$UPD/compose.yaml" >/dev/null || die "the rollback did not put the file back"
 [ "$(docker inspect -f '{{.Image}}' "$UPDC")" = "$orig_image" ] || die "the tag rollback did not bring back the old image"
+
+# A batch: the registry's 1.0 is still the broken image, so the batch stops with the old one running.
+upd_stack='{"stacks":[{"host":"'"$host"'","project":"'"$PROJECT-upd"'","dir":"'"$UPD"'"}]}'
+batch_ended() { [ "$(api GET "/api/v1/update-batches/$BATCH" | field 'd["status"]')" != running ]; }
+run_batch() { # sets BATCH and waits for it to end
+  local out
+  out=$(api POST /api/v1/update-batches "$upd_stack") || die "the batch was refused"
+  BATCH=$(field 'd["id"]' <<<"$out")
+  wait_for 120 "the batch to end" batch_ended
+}
+check_updates >/dev/null
+curl -sS --fail -b "$T/jar" "$WEB/updates" | grep "$PROJECT-upd" >/dev/null || die "the Updates page lacks the stack with an update"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $readonly_token" -X POST -H 'Content-Type: application/json' -d "$upd_stack" "$WEB/api/v1/update-batches")
+[ "$code" = 403 ] || die "a batch with a read-only token gave $code, want 403"
+run_batch
+[ "$(api GET "/api/v1/update-batches/$BATCH" | field 'd["status"]')" = failed ] || die "a batch with a broken image did not fail: $(api GET "/api/v1/update-batches/$BATCH")"
+[ "$(docker inspect -f '{{.Image}}' "$UPDC")" = "$orig_image" ] || die "the failed batch left the broken image running"
+
+# A good image: the batch updates it, and the ingress mark shows and goes.
+push_image 1.0 'LABEL e2e=batch'
+check_updates >/dev/null
+api PUT /api/v1/stack-ingress "{\"host\":\"$host\",\"project\":\"$PROJECT-upd\",\"dir\":\"$UPD\",\"ingress\":true}" >/dev/null
+[ "$(api GET /api/v1/stacks | field '[s.get("ingress", False) for s in d["hosts"][0]["stacks"] if s["dir"].endswith("-upd")][0]')" = True ] || die "the ingress mark was not kept"
+curl -sS --fail -b "$T/jar" "$WEB/updates" | grep 'ingress: goes last' >/dev/null || die "the Updates page does not show the ingress mark"
+run_batch
+[ "$(api GET "/api/v1/update-batches/$BATCH" | field 'd["status"]')" = succeeded ] || die "the batch did not succeed: $(api GET "/api/v1/update-batches/$BATCH")"
+[ "$(docker inspect -f '{{index .Config.Labels "e2e"}}' "$UPDC")" = batch ] || die "the batch did not run the new image"
+curl -sS --fail -b "$T/jar" "$WEB/updates/batch?id=$BATCH" | grep 'updated' >/dev/null || die "the batch page does not show the result"
+api PUT /api/v1/stack-ingress "{\"host\":\"$host\",\"project\":\"$PROJECT-upd\",\"dir\":\"$UPD\",\"ingress\":false}" >/dev/null
+api GET /api/v1/audit | grep 'batch.started' >/dev/null || die "the batch was not audited"
 
 # Scopes and pages.
 code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $nos" -X POST -H 'Content-Type: application/json' -d "$(upd_body "\"plan\":\"$plan\"")" "$WEB/api/v1/stack-update")

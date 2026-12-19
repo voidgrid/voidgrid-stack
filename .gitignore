@@ -9,3 +9,4 @@
 /bin/
 /.dev/
 .env
+/web/editor/node_modules/

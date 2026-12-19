@@ -1,0 +1,16 @@
+{
+  "name": "voidgrid-stack-editor",
+  "private": true,
+  "description": "Builds internal/web/static/editor.js. Run scripts/build-editor.sh; the result is committed.",
+  "type": "module",
+  "dependencies": {
+    "@codemirror/lang-yaml": "6.1.4",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/lint": "6.9.8",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "@lezer/highlight": "1.2.5",
+    "codemirror": "6.0.2",
+    "esbuild": "0.28.2"
+  }
+}

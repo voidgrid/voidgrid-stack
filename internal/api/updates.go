@@ -2,12 +2,15 @@ package api
 
 import (
 	"context"
+	"slices"
+	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/voidgrid/voidgrid-stack/internal/auth"
 	"github.com/voidgrid/voidgrid-stack/internal/fleet"
 	"github.com/voidgrid/voidgrid-stack/internal/stacks"
+	"github.com/voidgrid/voidgrid-stack/internal/store"
 )
 
 type updatesOutput struct{ Body fleet.Updates }
@@ -33,7 +36,105 @@ type rollbackInput struct {
 	}
 }
 
-func registerUpdates(api huma.API, service *auth.Service, fl *fleet.Fleet) {
+type availableOutput struct {
+	Body struct {
+		Stacks []fleet.AvailableStack `json:"stacks"`
+	}
+}
+
+type batchInput struct {
+	Body struct {
+		Stacks []struct {
+			Host    string `json:"host" doc:"host ID"`
+			Project string `json:"project"`
+			Dir     string `json:"dir"`
+		} `json:"stacks" minItems:"1" maxItems:"50"`
+	}
+}
+
+type batchOutput struct{ Body fleet.Batch }
+
+type batchesOutput struct {
+	Body struct {
+		Batches []fleet.Batch `json:"batches"`
+	}
+}
+
+type ingressInput struct {
+	Body struct {
+		Host    string `json:"host" doc:"host ID"`
+		Project string `json:"project"`
+		Dir     string `json:"dir"`
+		Ingress bool   `json:"ingress"`
+	}
+}
+
+func registerUpdates(api huma.API, service *auth.Service, fl *fleet.Fleet, db *store.Store) {
+	huma.Get(api, "/api/v1/updates", func(ctx context.Context, _ *struct{}) (*availableOutput, error) {
+		list, err := fl.Available(ctx)
+		if err != nil {
+			return nil, jobError(err)
+		}
+		out := &availableOutput{}
+		out.Body.Stacks = append([]fleet.AvailableStack{}, list...)
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "start-update-batch", Method: "POST", Path: "/api/v1/update-batches", DefaultStatus: 202,
+		Summary: "Update the services with a new image in several stacks, one at a time",
+		Description: "Takes stacks that had an update at the last check (see updates). Only services whose tag now points " +
+			"to another image are updated; a later tag is updated by itself. Stacks marked as ingress go last. A stack that " +
+			"differs from its files or uses unset variables is skipped. If an update fails or is put back, the batch stops " +
+			"and the rest are not run. One batch at a time. The batch is kept in memory: the jobs it started are not.",
+	}, func(ctx context.Context, in *batchInput) (*batchOutput, error) {
+		p, err := execScope(ctx)
+		if err != nil {
+			return nil, err
+		}
+		var refs []fleet.FileRef
+		for _, s := range in.Body.Stacks {
+			refs = append(refs, fleet.FileRef{HostID: s.Host, Project: s.Project, Dir: s.Dir})
+		}
+		b, err := fl.StartBatch(ctx, p.Name, refs, func(j store.Job) {
+			audit(ctx, service, p, "job.started", j.HostName+" "+j.Project+" "+j.Action+" "+j.Service)
+		})
+		if err != nil {
+			return nil, jobError(err)
+		}
+		audit(ctx, service, p, "batch.started", b.ID+" "+strconv.Itoa(len(b.Items))+" stacks")
+		return &batchOutput{Body: b}, nil
+	})
+
+	huma.Get(api, "/api/v1/update-batches", func(context.Context, *struct{}) (*batchesOutput, error) {
+		out := &batchesOutput{}
+		out.Body.Batches = fl.Batches()
+		return out, nil
+	})
+
+	huma.Get(api, "/api/v1/update-batches/{id}", func(_ context.Context, in *struct {
+		ID string `path:"id"`
+	},
+	) (*batchOutput, error) {
+		b, ok := fl.BatchByID(in.ID)
+		if !ok {
+			return nil, huma.Error404NotFound("no such batch")
+		}
+		return &batchOutput{Body: b}, nil
+	})
+
+	huma.Put(api, "/api/v1/stack-ingress", func(ctx context.Context, in *ingressInput) (*struct{}, error) {
+		p, err := writeScope(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := SetIngress(ctx, db, fl, in.Body.Host, in.Body.Dir, in.Body.Project, in.Body.Ingress); err != nil {
+			return nil, jobError(err)
+		}
+		audit(ctx, service, p, "stack.ingress", in.Body.Project+" "+strconv.FormatBool(in.Body.Ingress))
+		return nil, nil
+	})
+
 	huma.Register(api, huma.Operation{
 		OperationID: "check-stack-updates", Method: "GET", Path: "/api/v1/stack-updates",
 		Summary: "Ask the registries what they have for the images of a stack",
@@ -90,4 +191,18 @@ func registerUpdates(api huma.API, service *auth.Service, fl *fleet.Fleet) {
 		audit(ctx, service, p, "job.started", j.HostName+" "+j.Project+" "+j.Action+" "+j.Service)
 		return &jobOutput{Body: publicJob(j)}, nil
 	})
+}
+
+// SetIngress marks a stack that the host lists as ingress, or not.
+func SetIngress(ctx context.Context, db *store.Store, fl *fleet.Fleet, host, dir, project string, ingress bool) error {
+	list, err := fl.Stacks(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(list, func(h fleet.HostStacks) bool {
+		return h.Host.ID == host && slices.ContainsFunc(h.Stacks, func(s stacks.Stack) bool { return s.Dir == dir && s.Project == project })
+	}) {
+		return fleet.ErrNoStack
+	}
+	return db.SetStackIngress(ctx, host, dir, project, ingress)
 }

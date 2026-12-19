@@ -92,6 +92,12 @@ files) and unset variables. Applying recreates only the services that changed, p
 namespace with one, and asks you first. Removed services leave behind containers that are removed by ID after you
 confirm. A save needs the `write` scope, and applying needs `exec` too. Only files that already exist can be edited.
 
+The editor is CodeMirror 6: YAML highlighting, search, and a problems panel that shows YAML syntax errors as you
+type and, a moment after you stop, what compose says of the files with your change. It is built into
+`internal/web/static/editor.js` by `scripts/build-editor.sh` (versions pinned in `web/editor`); without JavaScript
+the page falls back to a plain textarea. Pages carry a per-request nonce so the editor can add its styles under the
+Content-Security-Policy.
+
 The agent keeps the last 20 copies of each file. The editor lists them under "Earlier copies": open one, review the
 change and save it to restore it, which keeps a copy of what it replaces. A save is refused (409) while a job runs
 on the stack. A file that a container has bind mounted is written in place, so the container sees the change; other
@@ -103,7 +109,15 @@ The updates page checks each service's image against its registry: a new digest 
 the same shape. It asks anonymously, so private registries are not supported yet. Updating one service pulls the
 image, recreates just that service and waits for it to be healthy. If it does not become healthy, the service goes
 back to the old image on its own. A service can also be rolled back to what it ran before. A stack updates one
-service at a time; there is no "update all" yet.
+service at a time.
+
+The Updates page lists every stack that had an update at the last check. Tick some and update them as a batch,
+one service at a time, in the order shown, with stacks marked as ingress (a toggle on the stack page, kept on the
+server) last. A batch takes only services whose tag now points to another image, never a newer tag or a major
+version. It skips a stack that differs from its files or uses unset variables, and a service whose image changed
+since the list. If an update fails or is put back, the batch stops and the rest are not run. One batch runs at a
+time. A batch is kept in memory until the server restarts; the jobs it started are kept as usual. The batch needs
+the `exec` scope.
 
 The stack list shows how many services had an update when last checked. The server asks the registries every six
 hours, and again after a job on the stack, never when a page is drawn.
@@ -143,6 +157,7 @@ Everything runs in Docker, so no Go toolchain is needed on the host:
 - `scripts/build.sh`: build `bin/voidgrid-stack`
 - `scripts/test.sh`: `go test -race ./...`
 - `scripts/e2e.sh`: build the image and enroll a real agent in containers
+- `scripts/build-editor.sh`: rebuild the editor bundle after changing `web/editor`
 - `scripts/gen-proto.sh`: regenerate the gRPC code after editing `internal/proto/*.proto`
 - `scripts/vet.sh`, `scripts/fmt.sh`, `scripts/lint.sh`, `scripts/lint-md.sh`
 - `pre-commit install`: gitleaks on commit and push, the linters on commit

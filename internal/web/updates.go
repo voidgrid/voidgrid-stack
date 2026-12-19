@@ -21,6 +21,8 @@ type updatesData struct {
 	// variables nothing sets: an update then needs a tick.
 	NeedsConfirmation bool
 	StackURL          string
+	// AnyBatchable is set when a service has a new image to take.
+	AnyBatchable bool
 }
 
 // short is the start of a digest, enough to tell two apart.
@@ -61,7 +63,7 @@ func (u *ui) updatesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	u.render(w, r, http.StatusOK, "updates", page{Title: "Updates " + stack.Project, Nav: "stacks", Notice: notice, Data: updatesData{
 		HostID: ref.HostID, Host: host.Host.Name, Project: stack.Project, Dir: stack.Dir, Updates: ups, Review: pv,
-		NeedsConfirmation: pv.Error == "" && pv.NeedsConfirmation, StackURL: back,
+		NeedsConfirmation: pv.Error == "" && pv.NeedsConfirmation, StackURL: back, AnyBatchable: len(fleet.AvailableStack{Services: ups.Services}.Batchable()) > 0,
 	}})
 }
 

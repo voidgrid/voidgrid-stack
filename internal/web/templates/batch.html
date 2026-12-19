@@ -1,0 +1,20 @@
+{{define "content"}}
+{{with .Data}}
+<h2>Batch of updates <span class="hint">{{.Batch.Status}}, started {{when .Batch.Started}} by {{.Batch.Actor}}</span></h2>
+{{if .Running}}<meta http-equiv="refresh" content="3"><p class="hint">This page reloads while the batch runs. Closing it does not stop the batch.</p>
+{{else if eq .Batch.Status "failed"}}<div class="alert">An update failed or was not healthy and was put back, so the rest were not run.</div>
+{{else if eq .Batch.Status "stopped"}}<div class="alert">The server was stopped while the batch ran. Jobs already started carry on on their hosts.</div>{{end}}
+<div class="card"><table>
+  <tr><th>Stack</th><th>Host</th><th>State</th><th>Services</th></tr>
+  {{range .Batch.Items}}
+  <tr>
+    <td>{{.Project}}{{if .Ingress}} <span class="hint">ingress</span>{{end}}</td>
+    <td>{{.HostName}}</td>
+    <td>{{if eq .Status "failed"}}<span class="bad">failed</span>{{else if eq .Status "updated"}}<span class="state-running">updated</span>{{else}}{{.Status}}{{end}}{{with .Reason}}<br><span class="hint">{{.}}</span>{{end}}</td>
+    <td>{{range .Services}}{{.Name}}: {{.Status}}{{with .Reason}} <span class="hint">{{.}}</span>{{end}}{{with .Job}} <a href="/jobs/{{.}}">job</a>{{end}}<br>{{end}}</td>
+  </tr>
+  {{end}}
+</table></div>
+<p class="hint"><a href="/updates">Updates</a></p>
+{{end}}
+{{end}}
