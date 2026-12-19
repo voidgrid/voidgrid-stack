@@ -58,10 +58,11 @@ Under Settings, add an OpenID Connect provider. Everything is entered there, not
 | --- | --- |
 | Issuer URL | the provider's issuer, for example `https://auth.example.com` |
 | Client ID and secret | from the provider |
-| Redirect URL | the address you register with the provider: your public web address plus `/auth/callback` |
+| Redirect URL | the address you register with the provider: your public web address plus `/auth/callback`. Settings shows it ready to copy, built from the address you are using; behind a proxy, check it is your public one |
 | Allowed email addresses | comma-separated, at least one. Only these can sign in |
 
-Without it you can still sign in with a recovery code. If nobody can sign in, run
+Register the redirect URL with the provider first, then fill in the rest.
+Without SSO you can still sign in with a recovery code. If nobody can sign in, run
 `docker compose exec server voidgrid-stack recover` and follow what it prints.
 
 ## Agents
